@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.14.0](https://github.com/Digital-Assistant/Digital-Assistant-SDK/compare/v0.13.0...v0.14.0) (2026-12-04)
+
+
+### Features
+
+* **util:** enrich checkScreenSize resolution info and harden util error handling ([#258](https://github.com/Digital-Assistant/Digital-Assistant-SDK/issues/258)) ([4d03f51](https://github.com/Digital-Assistant/Digital-Assistant-SDK/commit/4d03f517ed97a88b40677010c8085715c414d519))
+
+
+### Bug Fixes
+
+* **deps:** bump follow-redirects to 1.16.2 ([28babad](https://github.com/Digital-Assistant/Digital-Assistant-SDK/commit/28babad07926f0901edb8eba69428ccc028538d6))
+* **deps:** bump follow-redirects to 1.16.2 ([8c5f8a2](https://github.com/Digital-Assistant/Digital-Assistant-SDK/commit/8c5f8a283221b1c47093e437ec98085c9543a5a9))
+* **deps:** update lockfile to resolve critical cross-spawn advisory ([#261](https://github.com/Digital-Assistant/Digital-Assistant-SDK/issues/261)) ([e67d12c](https://github.com/Digital-Assistant/Digital-Assistant-SDK/commit/e67d12c139879c262a26174040ab798b5060ffeb))
+* **tooltip:** keep tooltip on screen and point arrow at the target ([#564](https://github.com/Digital-Assistant/Digital-Assistant-SDK/issues/564)) ([#256](https://github.com/Digital-Assistant/Digital-Assistant-SDK/issues/256)) ([1602d98](https://github.com/Digital-Assistant/Digital-Assistant-SDK/commit/1602d98db53019f247d67159a8458588ecf21e55))
+
 ## [0.13.0](https://github.com/Digital-Assistant/Digital-Assistant-SDK/compare/v0.12.0...v0.13.0) (2026-10-30)
 
 
