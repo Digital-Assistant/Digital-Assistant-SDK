@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tooltip CSS styles migrated from the old UI (UDAN.scss).
  * These styles are intended to be injected into the Shadow DOM where the tooltip is placed.
  */
@@ -98,6 +98,8 @@ export const tooltipStyles = `
     margin: 5px !important;
     font-size: 14px;
     color: #000;
+    max-height: 60vh;
+    overflow-y: auto;
 }
 
 .uda-arrow {
@@ -131,7 +133,6 @@ export const tooltipStyles = `
 }
 .uda-tooltip[data-popper-placement="top"] > .uda-arrow {
     left: 50%;
-    transform: translateX(-50%);
 }
 .uda-tooltip[data-popper-placement="top-end"] > .uda-arrow {
     right: 15px;
@@ -149,7 +150,6 @@ export const tooltipStyles = `
 }
 .uda-tooltip[data-popper-placement="right"] > .uda-arrow {
     top: 50%;
-    transform: translateY(-50%);
 }
 .uda-tooltip[data-popper-placement="right-end"] > .uda-arrow {
     bottom: 8px;
@@ -167,7 +167,6 @@ export const tooltipStyles = `
 }
 .uda-tooltip[data-popper-placement="bottom"] > .uda-arrow {
     left: 50%;
-    transform: translateX(-50%);
 }
 .uda-tooltip[data-popper-placement="bottom-end"] > .uda-arrow {
     right: 15px;
@@ -185,7 +184,6 @@ export const tooltipStyles = `
 }
 .uda-tooltip[data-popper-placement="left"] > .uda-arrow {
     top: 50%;
-    transform: translateY(-50%);
 }
 .uda-tooltip[data-popper-placement="left-end"] > .uda-arrow {
     bottom: 8px;

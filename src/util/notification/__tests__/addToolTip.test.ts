@@ -1,9 +1,9 @@
-import {
+﻿import {
     addToolTip,
     updateTooltipPosition,
     removeToolTip,
 } from '../addToolTip';
-import { createPopperLite } from '@popperjs/core';
+import { createPopper } from '@popperjs/core';
 import { translate } from '../../translate/translation';
 import { getToolTipElement } from '../../node/getToolTipElement';
 import { getTooltipPositionClass } from '../../node/getTooltipPositionClass';
@@ -11,7 +11,7 @@ import { trigger, on } from '../../node/events';
 
 // Mock external dependencies
 jest.mock('@popperjs/core', () => ({
-    createPopperLite: jest.fn(() => ({
+    createPopper: jest.fn(() => ({
         update: jest.fn(),
         setOptions: jest.fn(),
     })),
@@ -103,11 +103,36 @@ describe('Tooltip Functions', () => {
 
         it('should create a Popper instance with correct parameters', () => {
             addToolTip(invokingNode, tooltipNode, null, null);
-            expect(createPopperLite).toHaveBeenCalledWith(
+            expect(createPopper).toHaveBeenCalledWith(
                 tooltipNode,
                 expect.any(HTMLElement),
                 expect.any(Object),
             );
+        });
+
+        it('should measure the real tooltip element, not a throwaway node', () => {
+            addToolTip(invokingNode, tooltipNode, null, null);
+            const createdTooltip = (getToolTipElement as jest.Mock).mock
+                .results[0].value;
+            expect(getTooltipPositionClass).toHaveBeenCalledWith(
+                tooltipNode,
+                createdTooltip,
+            );
+        });
+
+        it('should configure flip and preventOverflow so it stays on screen', () => {
+            addToolTip(invokingNode, tooltipNode, null, null);
+            const options = (createPopper as jest.Mock).mock.calls[0][2];
+            const names = options.modifiers.map(
+                (m: { name: string }) => m.name,
+            );
+            expect(names).toContain('flip');
+            const preventOverflow = options.modifiers.find(
+                (m: { name: string; options?: { padding?: number } }) =>
+                    m.name === 'preventOverflow',
+            );
+            expect(preventOverflow.options.padding).toBe(10);
+            expect(names).not.toContain('popperOffsets');
         });
 
         it('should use a message from recordedData if available', () => {
@@ -170,8 +195,8 @@ describe('Tooltip Functions', () => {
             addToolTip(invokingNode, tooltipNode, null, null);
 
             // Get the mock popper instance that was created inside addToolTip
-            const popperInstance = (createPopperLite as jest.Mock).mock
-                .results[0].value;
+            const popperInstance = (createPopper as jest.Mock).mock.results[0]
+                .value;
 
             updateTooltipPosition('bottom');
 

@@ -1,5 +1,5 @@
 import { translate } from '../translate/translation';
-import { createPopperLite as createPopper } from '@popperjs/core';
+import { createPopper } from '@popperjs/core';
 import { trigger, on } from '../node/events';
 import { CONFIG } from '../../config';
 import { getToolTipElement } from '../node/getToolTipElement';
@@ -56,16 +56,9 @@ export const addToolTip = (
         inline: 'center',
     });
 
-    // Calculate the optimal position before creating the tooltip so we can
-    // pass the initial placement to getToolTipElement for correct rotate cycling.
-    // Use a temporary div to get tooltip dimensions for the calculation.
-    const tempDiv = document.createElement('div');
-    const {
-        finalCssClass: initialCssClass,
-        availablePositions: initialAvailablePositions,
-    } = getTooltipPositionClass(tooltipNode, tempDiv);
-
-    // Create the tooltip element, passing onExit callback and initial position.
+    // Create the tooltip element first so it is attached to the shadow DOM and
+    // can be measured. Measuring a detached element yields a 0x0 box, which
+    // makes the availability calculation always favour the first position.
     const tooltipDivElement = getToolTipElement(
         message,
         showButtons,
@@ -74,8 +67,15 @@ export const addToolTip = (
             StorageUtil.setToStore('off', CONFIG.RECORDING_IS_PLAYING, true);
             trigger('PausePlay', { action: 'PausePlay' });
         },
-        initialCssClass,
+        'top',
     );
+
+    // Measure the rendered tooltip and decide the placement from the space
+    // actually available around the target element.
+    const {
+        finalCssClass: initialCssClass,
+        availablePositions: initialAvailablePositions,
+    } = getTooltipPositionClass(tooltipNode, tooltipDivElement);
 
     // Store references to the current tooltip and its related nodes for later updates.
     currentTooltipNode = tooltipNode;
@@ -84,23 +84,30 @@ export const addToolTip = (
     currentAvailablePositions = initialAvailablePositions;
 
     // Create a Popper.js instance to manage the tooltip's position.
+    // `flip` and `preventOverflow` keep the tooltip on screen even if the
+    // availability calculation is affected by late layout changes.
     currentPopperInstance = createPopper(tooltipNode, tooltipDivElement, {
         placement: initialCssClass,
         modifiers: [
-            {
-                name: 'popperOffsets',
-                enabled: true,
-                phase: 'main',
-                options: { offset: () => [0, 30] },
-            },
             { name: 'offset', options: { offset: [0, 12] } },
             {
-                name: 'arrow',
-                options: { padding: 5, element: '[data-popper-arrow]' },
+                name: 'flip',
+                options: {
+                    padding: 10,
+                    fallbackPlacements: ['top', 'right', 'bottom', 'left'],
+                    allowedAutoPlacements: ['top', 'right', 'bottom', 'left'],
+                },
             },
             {
                 name: 'preventOverflow',
-                options: { boundary: 'viewport', padding: 10 },
+                options: {
+                    boundary: 'viewport',
+                    padding: 10,
+                },
+            },
+            {
+                name: 'arrow',
+                options: { padding: 5, element: '[data-popper-arrow]' },
             },
         ],
     });
