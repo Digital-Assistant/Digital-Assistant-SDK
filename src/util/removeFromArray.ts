@@ -7,10 +7,18 @@
  * @returns The modified array.
  */
 export const removeFromArray = (array: any, value: any): any[] => {
-    // Check if the array contains the value before attempting to remove it.
-    if (array?.includes(value)) {
-        // Use `splice` to remove the element at the found index.
-        array.splice(array.indexOf(value), 1);
+    try {
+        // Check if the array contains the value before attempting to remove it.
+        if (
+            typeof array?.includes === 'function' &&
+            typeof array?.splice === 'function' &&
+            array.includes(value)
+        ) {
+            // Use `splice` to remove the element at the found index.
+            array.splice(array.indexOf(value), 1);
+        }
+        return array;
+    } catch {
+        return Array.isArray(array) ? array : [];
     }
-    return array;
 };

@@ -1,4 +1,4 @@
-import { processUrlArgs } from '../urlProcessing';
+import { processUrlArgs, buildQueryParams, buildUrl } from '../urlProcessing';
 
 describe('processUrlArgs', () => {
     it('should return the same URL if no params are provided', () => {
@@ -85,5 +85,47 @@ describe('processUrlArgs', () => {
         const expected =
             '/search/all?query=complex%20search&domain=test.com&user=REDACTED&page=1#details';
         expect(processUrlArgs(url, params)).toBe(expected);
+    });
+
+    it('should return empty string for non-string url inputs', () => {
+        expect(processUrlArgs(null as unknown as string)).toBe('');
+        expect(processUrlArgs(undefined as unknown as string)).toBe('');
+    });
+
+    it('should return original url if placeholder value throws on string conversion', () => {
+        const badValue = {
+            toString() {
+                throw new Error('cannot stringify');
+            },
+        };
+        expect(processUrlArgs('/search?q=#k#', { k: badValue })).toBe(
+            '/search?q=#k#',
+        );
+    });
+});
+
+describe('buildQueryParams & buildUrl fallbacks', () => {
+    it('returns empty string for null or invalid params', () => {
+        expect(
+            buildQueryParams(null as unknown as Record<string, unknown>),
+        ).toBe('');
+        expect(
+            buildQueryParams(undefined as unknown as Record<string, unknown>),
+        ).toBe('');
+    });
+
+    it('builds valid query params and url safely', () => {
+        expect(buildQueryParams({ a: '1', b: '', c: null, d: 2 })).toBe(
+            'a=1&d=2',
+        );
+        expect(buildUrl('https://example.com', 'api/v1', { q: 'test' })).toBe(
+            'https://example.com/api/v1?q=test',
+        );
+    });
+
+    it('handles non-string inputs in buildUrl without throwing', () => {
+        expect(
+            buildUrl(null as unknown as string, undefined as unknown as string),
+        ).toBe('');
     });
 });

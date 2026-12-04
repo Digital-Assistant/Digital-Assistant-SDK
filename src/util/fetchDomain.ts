@@ -12,40 +12,54 @@ import { UDAConsoleLogger } from './error';
  * @returns The top-level domain, the full host, or null if not in browser context.
  */
 export const fetchDomain = (): string | null => {
-    // Check if we're in a browser context with window.location
-    if (typeof window === 'undefined' || !window.location) {
+    try {
+        // Check if we're in a browser context with window.location
+        if (typeof window === 'undefined' || !window.location) {
+            return null;
+        }
+
+        let finalDomain = window.location.host; // Default to the full host.
+
+        // If the global configuration enables processing for all domains, parse the top-level domain.
+        // @ts-ignore - UDAGlobalConfig is added at runtime
+        if (
+            window.UDAGlobalConfig &&
+            window.UDAGlobalConfig.enableForAllDomains
+        ) {
+            try {
+                const parseResult = parseDomain(finalDomain); // Parse the domain using `parse-domain` library.
+
+                switch (parseResult?.type) {
+                    case ParseResultType.Listed: {
+                        // If the domain is listed, reconstruct the top-level domain.
+                        const { domain, topLevelDomains } = parseResult;
+                        if (domain && Array.isArray(topLevelDomains)) {
+                            finalDomain =
+                                domain + '.' + topLevelDomains.join('.');
+                        }
+                        break;
+                    }
+                    case ParseResultType.Reserved:
+                    case ParseResultType.NotListed: {
+                        // For reserved or unlisted domains, log a message and keep the full hostname.
+                        const { hostname } = parseResult;
+                        UDAConsoleLogger.info(
+                            `${hostname} is a reserved or unknown domain`,
+                            3,
+                        );
+                        // `finalDomain` remains `window.location.host` in this case.
+                        break;
+                    }
+                    default:
+                        // `finalDomain` remains `window.location.host` in this case.
+                        break;
+                }
+            } catch {
+                // Fall back to the full host when domain parsing fails.
+            }
+        }
+        return finalDomain;
+    } catch {
         return null;
     }
-
-    let finalDomain = window.location.host; // Default to the full host.
-
-    // If the global configuration enables processing for all domains, parse the top-level domain.
-    // @ts-ignore - UDAGlobalConfig is added at runtime
-    if (window.UDAGlobalConfig && window.UDAGlobalConfig.enableForAllDomains) {
-        const parseResult = parseDomain(finalDomain); // Parse the domain using `parse-domain` library.
-
-        switch (parseResult.type) {
-            case ParseResultType.Listed: {
-                // If the domain is listed, reconstruct the top-level domain.
-                const { domain, topLevelDomains } = parseResult;
-                finalDomain = domain + '.' + topLevelDomains.join('.');
-                break;
-            }
-            case ParseResultType.Reserved:
-            case ParseResultType.NotListed: {
-                // For reserved or unlisted domains, log a message and keep the full hostname.
-                const { hostname } = parseResult;
-                UDAConsoleLogger.info(
-                    `${hostname} is a reserved or unknown domain`,
-                    3,
-                );
-                // `finalDomain` remains `window.location.host` in this case.
-                break;
-            }
-            default:
-                // `finalDomain` remains `window.location.host` in this case.
-                break;
-        }
-    }
-    return finalDomain;
 };

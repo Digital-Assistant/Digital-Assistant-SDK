@@ -69,13 +69,13 @@ export function saveToStorage<T>(key: string, state: T): void {
         // Service worker context - use extension storage
         if (isServiceWorker()) {
             const browserAPI = getBrowserAPI();
-            if (browserAPI?.storage) {
+            if (browserAPI?.storage?.local?.set) {
                 // Save asynchronously (fire and forget)
                 const storageData: Record<string, string> = {};
                 storageData[key] = serializedState;
                 browserAPI.storage.local
                     .set(storageData)
-                    .catch((err: Error) => {
+                    ?.catch((err: Error) => {
                         console.error(`Error saving ${key} to storage:`, err);
                     });
                 return;
@@ -107,8 +107,8 @@ export function removeFromStorage(key: string): void {
         // Service worker context
         if (isServiceWorker()) {
             const browserAPI = getBrowserAPI();
-            if (browserAPI?.storage) {
-                browserAPI.storage.local.remove([key]).catch((err: Error) => {
+            if (browserAPI?.storage?.local?.remove) {
+                browserAPI.storage.local.remove([key])?.catch((err: Error) => {
                     console.error(`Error removing ${key} from storage:`, err);
                 });
                 return;

@@ -1,0 +1,1750 @@
+{
+  "schema_version": "0.3",
+  "repo": {
+    "label": "digital-assistant-sdk",
+    "default_branch": "dev"
+  },
+  "framework": {
+    "release": "0.3.4",
+    "revision": "0006e0f9012f",
+    "install": "checkout"
+  },
+  "last_framework": {
+    "release": "0.3.4",
+    "revision": "0006e0f9012f"
+  },
+  "source_reports": [
+    {
+      "path": "docs/agentic-readiness-report/digital-assistant-sdk.audit-report.20261111T072141Z.json",
+      "git_sha": "16c02fce8c70",
+      "catalogue_version": "0.7.0",
+      "release": "0.3.4",
+      "revision": "0006e0f9012f",
+      "sha256": "07439c74aaa0a444926afa544d87def9090788ec7b06fb315d2a9fa725efbd1a"
+    }
+  ],
+  "preferences": [
+    {
+      "key": "ci.pr_by_agent",
+      "value": "yes",
+      "reason": "owner: push all branches, raise PRs, monitor CI",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "ci.edits_authorised",
+      "value": "package.json scripts, .github/workflows/*, new config files",
+      "reason": "owner: 2a",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "format.mass_reformat",
+      "value": "yes",
+      "reason": "owner: 3b; a reformat is its own PR",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "layout.command_runner",
+      "value": "root",
+      "reason": "owner: 4a, npm scripts at the root",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "tests.stack_dependent",
+      "value": "no",
+      "reason": "owner: 5a, Jest on jsdom",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "tools.choice",
+      "value": "recommended",
+      "reason": "owner: install the linters and tools you require, as recommended",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "extra.reformat",
+      "value": "done on agentic-readiness/s1-reformat (a0e2c3b60, reworded from style: to chore:); Markdown and tool-written files excluded",
+      "reason": "owner: extra a; reworded by owner approval",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "extra.lint-scope",
+      "value": "done (b9ba15d03): format whole tree, lint src+test+scripts; 9 new warnings, 686 total, for T5",
+      "reason": "owner: extra b",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "branch.base",
+      "value": "stack theme branches on the unmerged agentic-readiness/s1-triage",
+      "reason": "owner: continue next theme right here; will not push now",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "layout.env_example",
+      "value": "environments/local.env.example",
+      "reason": "existing schema file, extended not replaced",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "env.log_level_defaults",
+      "value": "UDA_LOG_LEVEL=info, UDA_LOG_LEVELNumber=1 in the schema",
+      "reason": "owner: set log-level defaults; info, not 1 (Winston name)",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "hooks.manager",
+      "value": "lefthook",
+      "reason": "owner: go with lefthook for T4",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "hooks.protected_branches",
+      "value": "dev,main",
+      "reason": "owner: 1a",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "commit.tool",
+      "value": "commitlint",
+      "reason": "owner: both, title check plus commitlint",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "commit.option",
+      "value": "C",
+      "reason": "owner: both (recommended)",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "ci.workflow_linter",
+      "value": "actionlint 1.7.12 + zizmor 1.32.0, both blocking",
+      "reason": "owner: 2a",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "deps.policy",
+      "value": "Dependabot security updates only; no major bumps",
+      "reason": "owner: prevent code breaking",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "repo.default_branch",
+      "value": "dev",
+      "reason": "owner: set default branch to dev",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "ci.queue_by_agent",
+      "value": "yes",
+      "reason": "owner: add to merge queue after CI green",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "tests.coverage_gate",
+      "value": "check",
+      "reason": "owner: check and CI",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "tests.coverage_metrics",
+      "value": "lines",
+      "reason": "owner: lines only",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "baseline.audit_dev",
+      "value": "record-only",
+      "reason": "owner: record only; prod gate stays blocking",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "baseline.form",
+      "value": "eslint --max-warnings budget + counts file docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json",
+      "reason": "ESLint 8 has no suppressions file",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "docs.adrs",
+      "value": "public build-time config; branch and release model; authentication; dist built in CI only",
+      "reason": "owner: all four",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "docs.prose_check",
+      "value": "skip",
+      "reason": "owner: skip",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "docs.ci_gate",
+      "value": "advisory",
+      "reason": "owner: advisory, not in CI Gate",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "nav.doc_comments",
+      "value": "record-only",
+      "reason": "owner: record only",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "docs.lint_ratchet",
+      "value": "15",
+      "reason": "markdownlint baseline after T6, pages not gated: USAGE 11, AGENTS 3, RELEASE_PROCESS 1",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "docs.adr_review",
+      "value": "ADRs 0001-0004 on dev; owner edits or deletes them at the end of the run",
+      "reason": "owner: leave them on dev",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "agents_md.stubs",
+      "value": "CLAUDE.md pointer only",
+      "reason": "owner: CLAUDE.md",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "agents_md.reader",
+      "value": "a new engineer who does not know this SDK or its terms",
+      "reason": "owner's wording",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "docs.language",
+      "value": "en",
+      "reason": "default, owner confirmed",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "agents_md.comm_long_form",
+      "value": "no",
+      "reason": "style guide holds the docs rules",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "security.contact",
+      "value": "GitHub private vulnerability reporting (enabled 2026-11-11 by the agent at the owner's request)",
+      "reason": "owner: use gh and turn it on in the settings",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "ci.branch_protection",
+      "value": "export the live dev and main rulesets as is to .github/rulesets/",
+      "reason": "owner: export as is",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "index.registration",
+      "value": "project-file",
+      "reason": "owner: .mcp.json",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "index.first_run_offer",
+      "value": "no",
+      "reason": "owner: no",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    },
+    {
+      "key": "closeout.report",
+      "value": "docs/agentic-readiness-report/digital-assistant-sdk.audit-report.20261111T151647Z.json: score 0.9925, 0 blockers; compare: 26 checks improved, 28 findings closed, TOOL-07 closed by the #247 branch guard",
+      "reason": "Stage 5 close-out",
+      "by": "owner",
+      "date": "2026-11-11",
+      "phase": "s1"
+    }
+  ],
+  "themes": [
+    {
+      "id": "T1",
+      "title": "Command surface and quality tools",
+      "status": "not_started",
+      "phase": null,
+      "branch": null,
+      "pr": null,
+      "merged_sha": null
+    },
+    {
+      "id": "T2",
+      "title": "Execution determinism",
+      "status": "not_started",
+      "phase": null,
+      "branch": null,
+      "pr": null,
+      "merged_sha": null
+    },
+    {
+      "id": "T3",
+      "title": "Secrets and env",
+      "status": "merged",
+      "phase": "s1",
+      "branch": "agentic-readiness/s1-secrets-env",
+      "pr": 245,
+      "merged_sha": "8b9c9f9f3359"
+    },
+    {
+      "id": "T4",
+      "title": "CI parity, hooks, commits",
+      "status": "merged",
+      "phase": "s1",
+      "branch": "agentic-readiness/s1-ci-hooks",
+      "pr": 247,
+      "merged_sha": "5fd22b39918b"
+    },
+    {
+      "id": "T5",
+      "title": "Tests and baselines",
+      "status": "merged",
+      "phase": "s1",
+      "branch": "agentic-readiness/s1-baselines",
+      "pr": 249,
+      "merged_sha": "5378f0266cfa"
+    },
+    {
+      "id": "T6",
+      "title": "Docs and navigation",
+      "status": "merged",
+      "phase": "s1",
+      "branch": "agentic-readiness/s1-docs",
+      "pr": 250,
+      "merged_sha": "bb3cef79242f"
+    },
+    {
+      "id": "T7",
+      "title": "AGENTS.md and governance",
+      "status": "merged",
+      "phase": "s1",
+      "branch": "agentic-readiness/s1-agents-md",
+      "pr": 251,
+      "merged_sha": "a283164a7119"
+    },
+    {
+      "id": "T8",
+      "title": "Hygiene and index",
+      "status": "merged",
+      "phase": "s1",
+      "branch": "agentic-readiness/s1-hygiene",
+      "pr": 252,
+      "merged_sha": "4738ce533b8e"
+    }
+  ],
+  "items": [
+    {
+      "finding": "F-001",
+      "check": "CON-02",
+      "severity": "BLOCKER",
+      "theme": "T7",
+      "statement": "An agent cannot rely on the deny list to keep test directories out of an agent's reach because the prohibitions section of AGENTS.md does not name test/.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "aa96c133e"
+      ],
+      "verification": {
+        "command": "engine CON-02, AGT-07, CON-01",
+        "result": "CON-02 PASS: src/**/__tests__/ and test/ named; AGT-07 and CON-01 PASS"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-002",
+      "check": "EXEC-04",
+      "severity": "BLOCKER",
+      "theme": "T3",
+      "statement": "An agent cannot know every variable the code needs before running it because 2 referenced key(s) are absent from any committed example file: UDA_LOG_LEVEL, UDA_LOG_LEVELNumber.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "d7b12baa8"
+      ],
+      "verification": {
+        "command": "node scripts/generate-env.mjs --env=t3check; npm run check",
+        "result": "15/15 schema keys written incl. UDA_LOG_LEVEL, UDA_LOG_LEVELNumber; check green, 846 tests"
+      },
+      "debt": [],
+      "notes": "Engine re-check still reads EXEC-04 FAIL: it reads only root-level example files, not environments/local.env.example (framework issue #52, engine limit). Both keys are declared."
+    },
+    {
+      "finding": "F-003",
+      "check": "IDX-01",
+      "severity": "BLOCKER",
+      "theme": "T8",
+      "statement": "An agent cannot discover the codebase through an MCP index because no MCP configuration names codebase-memory-mcp for this repository.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "4df751ec2"
+      ],
+      "verification": {
+        "command": "engine --no-user-config IDX-01",
+        "result": "IDX-01 PASS: registered in .mcp.json (project)"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-004",
+      "check": "SEC-01",
+      "severity": "BLOCKER",
+      "theme": "T3",
+      "statement": "An agent cannot trust that a future .env stays out of history because ignore rules are incomplete (missing: dotenv variant).",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "82debaf4a"
+      ],
+      "verification": {
+        "command": "git check-ignore on the engine's 11 sample paths + nested; git ls-files -ci --exclude-standard",
+        "result": ".env and .env.local ignored at root and nested; .env.example kept; ls-files -ci empty"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-009",
+      "check": "AGT-03",
+      "severity": "DEGRADER",
+      "theme": "T7",
+      "statement": "An agent cannot know where permanent and scratch documentation live because AGENTS.md does not name docs/STYLE_GUIDE.md.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [],
+      "verification": {
+        "command": "engine AGT-03",
+        "result": "AGT-03 PASS since T6 (drift): docs/, docs/STYLE_GUIDE.md and artefacts/ named in AGENTS.md"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-010",
+      "check": "AGT-04",
+      "severity": "DEGRADER",
+      "theme": "T7",
+      "statement": "An agent cannot keep code and its documentation in step because no definition-of-done sentence ties a documentation trigger to the same change set.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "2a29a145c"
+      ],
+      "verification": {
+        "command": "engine AGT-04; grep 'same change set' AGENTS.md",
+        "result": "AGT-04 PASS"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-011",
+      "check": "BASE-01",
+      "severity": "DEGRADER",
+      "theme": "T5",
+      "statement": "An agent cannot diff today's findings against an accepted baseline because quality tooling is configured but no baseline or suppression artifact is committed.",
+      "status": "partial",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "9669eeda0",
+        "be2cb94d7"
+      ],
+      "verification": {
+        "command": "engine BASE-01; read the counts file",
+        "result": "BASE-01 PASS; counts file names each tool, count, command and guard"
+      },
+      "debt": [
+        {
+          "what": "ESLint warnings (src, test, scripts)",
+          "count": 686,
+          "baseline_file": "docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "finding": "F-012",
+      "check": "BASE-02",
+      "severity": "DEGRADER",
+      "theme": "T5",
+      "statement": "An agent cannot state how many violations exist today because a counting surface exists but no numeric violation budget or count is committed.",
+      "status": "partial",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "9669eeda0",
+        "be2cb94d7"
+      ],
+      "verification": {
+        "command": "npm run lint (full tree)",
+        "result": "0 errors, 686 warnings = budget; BASE-02 PASS"
+      },
+      "debt": [
+        {
+          "what": "ESLint warnings (src, test, scripts)",
+          "count": 686,
+          "baseline_file": "docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "finding": "F-013",
+      "check": "BASE-03",
+      "severity": "DEGRADER",
+      "theme": "T5",
+      "statement": "An agent cannot stop the violation count from growing because no baseline, budget or comparison step exists, so the count is not guarded.",
+      "status": "partial",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "9669eeda0"
+      ],
+      "verification": {
+        "command": "add one any-typed export, run npm run format:check",
+        "result": "687 warnings: lint and format:check exit 1; real tree exits 0; BASE-03 PASS"
+      },
+      "debt": [
+        {
+          "what": "ESLint warnings (src, test, scripts)",
+          "count": 686,
+          "baseline_file": "docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "finding": "F-014",
+      "check": "BASE-04",
+      "severity": "DEGRADER",
+      "theme": "T5",
+      "statement": "An agent cannot know when coverage drops below an agreed floor because no coverage threshold is configured in the test runner.",
+      "status": "partial",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "6745788f8",
+        "91fb031ff"
+      ],
+      "verification": {
+        "command": "npx jest --coverage at floor 80 and at 81",
+        "result": "80.09% passes at 80, fails at 81; check and CI run test:coverage; BASE-04 PASS"
+      },
+      "debt": [
+        {
+          "what": "coverage floor (line %)",
+          "count": 80,
+          "baseline_file": "jest.config.ts"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "finding": "F-019",
+      "check": "CI-05",
+      "severity": "DEGRADER",
+      "theme": "T4",
+      "statement": "An agent cannot check a workflow change before it is pushed because no linter for the github workflow files runs locally or in CI.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "f0bb57ff5",
+        "a5b354683",
+        "31f6f047e"
+      ],
+      "verification": {
+        "command": "npm run lint:workflows (actionlint 1.7.12 + zizmor 1.32.0); lefthook run pre-commit with a script-injection workflow",
+        "result": "clean on all workflows (3 dependabot-cooldown findings fixed); injection refused locally"
+      },
+      "debt": [],
+      "notes": "Engine CI-05 PASS; its evidence cites docs mentions of actionlint, the real local route is npm run lint:workflows. CI-03 still reads the 4 echo lines the owner rejected (F-015..F-018). After the reword: f0bb57ff5 is 473c34f4c, a5b354683 is 7067f9fc1, 31f6f047e is 881c0acf4."
+    },
+    {
+      "finding": "F-020",
+      "check": "DOC-02",
+      "severity": "DEGRADER",
+      "theme": "T6",
+      "statement": "An agent cannot find the canonical authoring rules for documentation because docs/STYLE_GUIDE.md does not exist.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "e0d712383",
+        "bd6f3cc02"
+      ],
+      "verification": {
+        "command": "engine DOC-02; grep STYLE_GUIDE.md AGENTS.md",
+        "result": "DOC-02 PASS: docs/STYLE_GUIDE.md present and named in AGENTS.md"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-021",
+      "check": "SEC-03",
+      "severity": "DEGRADER",
+      "theme": "T3",
+      "statement": "An agent cannot trust that secret shapes cannot be committed because ignore rules are incomplete (missing: dotenv variant, ssh private key, PEM, key, PKCS#12, PFX, keystore, certificate (.crt), certificate (.cer), AWS credentials).",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "82debaf4a"
+      ],
+      "verification": {
+        "command": "git check-ignore on the engine's 11 sample paths + nested; git ls-files -ci --exclude-standard",
+        "result": "all 11 shapes ignored; ls-files -ci empty"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-022",
+      "check": "TOOL-05",
+      "severity": "DEGRADER",
+      "theme": "T4",
+      "statement": "An agent cannot rely on local hooks to run before a commit because no hook manager is configured.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "3514ee585"
+      ],
+      "verification": {
+        "command": "lefthook run pre-commit in a scratch clone: on dev; unformatted file + fake ghp_ token; clean change",
+        "result": "dev refused; format and secrets refused; clean change passes in 0.36 s"
+      },
+      "debt": [],
+      "notes": "Branch rebased to reword a0e2c3b60 (owner approved): commit 3514ee585 is now 5542f1a9d."
+    },
+    {
+      "finding": "F-024",
+      "check": "AGT-08",
+      "severity": "COSMETIC",
+      "theme": "T7",
+      "statement": "An agent cannot assume every harness on the team sees the project rules because 20 of 28 known harnesses reach an instruction file; Aider, Amazon Q Developer, Anthropic Claude Code, Continue, Google Gemini CLI, Qwen Code, Replit Agent, Void reach nothing.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "795a41177"
+      ],
+      "verification": {
+        "command": "engine AGT-08; cat CLAUDE.md",
+        "result": "CLAUDE.md is the one-line @AGENTS.md import; reach line true (21/28). Engine reads FAIL: it cannot tell an import stub from a shadowing file (framework issue #26, engine limit)"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-025",
+      "check": "AGT-12",
+      "severity": "COSMETIC",
+      "theme": "T7",
+      "statement": "An agent cannot report to people or ask them for a decision in a form they expect because AGENTS.md has no section on writing for people and names no communication rules file.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "edea34bf0"
+      ],
+      "verification": {
+        "command": "engine AGT-12",
+        "result": "AGT-12 PASS: section names the reader, reports and decisions"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-026",
+      "check": "DOC-04",
+      "severity": "COSMETIC",
+      "theme": "T6",
+      "statement": "An agent cannot find the decisions of record because no ADR directory (docs/architecture/adrs/ or docs/adr/) exists.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "5d7bd7227"
+      ],
+      "verification": {
+        "command": "engine DOC-04; read docs/adr/README.md",
+        "result": "DOC-04 PASS: 4 ADRs plus template indexed; ADR policy named in AGENTS.md"
+      },
+      "debt": [],
+      "notes": "ADRs 0001-0004 merged with #250; owner reviews them at the end (docs.adr_review)."
+    },
+    {
+      "finding": "F-027",
+      "check": "DOC-05",
+      "severity": "COSMETIC",
+      "theme": "T6",
+      "statement": "An agent cannot rely on the documentation reading clearly to a new engineer because 13.5% of sentences are over 25 words (pass: at most 10%).",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "e0d712383"
+      ],
+      "verification": {
+        "command": "engine DOC-05",
+        "result": "DOC-05 PASS: 25/386 sentences over 25 words (6.5%), none on pages T6 wrote; 0 vague words"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-028",
+      "check": "HYG-03",
+      "severity": "COSMETIC",
+      "theme": "T8",
+      "statement": "An agent cannot file a change with the information reviewers need because no .github/pull_request_template file exists.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "7b1865c75"
+      ],
+      "verification": {
+        "command": "engine HYG-03",
+        "result": "HYG-03 PASS"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-029",
+      "check": "HYG-04",
+      "severity": "COSMETIC",
+      "theme": "T8",
+      "statement": "An agent cannot report a bug or request in a structured way because no .github/ISSUE_TEMPLATE entry exists.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "7bd565c73"
+      ],
+      "verification": {
+        "command": "engine HYG-04",
+        "result": "HYG-04 PASS: 2 issue templates"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-030",
+      "check": "HYG-05",
+      "severity": "COSMETIC",
+      "theme": "T8",
+      "statement": "An agent cannot contribute without reverse-engineering the process because no CONTRIBUTING document exists.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "599550f8a"
+      ],
+      "verification": {
+        "command": "engine HYG-05",
+        "result": "HYG-05 PASS"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-031",
+      "check": "HYG-06",
+      "severity": "COSMETIC",
+      "theme": "T8",
+      "statement": "An agent cannot report a vulnerability responsibly because no SECURITY document exists at the root, under .github/, .gitlab/ or docs/.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "22344c3e1"
+      ],
+      "verification": {
+        "command": "engine HYG-06; gh api .../private-vulnerability-reporting",
+        "result": "HYG-06 PASS; private vulnerability reporting enabled (owner asked the agent to turn it on)"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-032",
+      "check": "HYG-09",
+      "severity": "COSMETIC",
+      "theme": "T8",
+      "statement": "An agent cannot rely on the update policy reaching security updates because the `github-actions` entry sets `target-branch` together with `groups`, and Dependabot drops those options for security updates, which always go to the default branch.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "805422bce"
+      ],
+      "verification": {
+        "command": "gh api repos/<repo> --jq .default_branch; grep -c target-branch .github/dependabot.yml; check-jsonschema vendor.dependabot",
+        "result": "default branch dev; 0 target-branch lines; schema valid; zizmor clean"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-033",
+      "check": "HYG-09",
+      "severity": "COSMETIC",
+      "theme": "T8",
+      "statement": "An agent cannot rely on the update policy reaching security updates because the `npm` entry sets `target-branch` together with `groups`, and Dependabot drops those options for security updates, which always go to the default branch.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "805422bce"
+      ],
+      "verification": {
+        "command": "gh api repos/<repo> --jq .default_branch; grep -c target-branch .github/dependabot.yml; check-jsonschema vendor.dependabot",
+        "result": "default branch dev; 0 target-branch lines; schema valid; zizmor clean"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-034",
+      "check": "HYG-09",
+      "severity": "COSMETIC",
+      "theme": "T8",
+      "statement": "An agent cannot rely on the update policy reaching security updates because the `npm` entry sets `target-branch` together with `groups`, and Dependabot drops those options for security updates, which always go to the default branch.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "805422bce"
+      ],
+      "verification": {
+        "command": "gh api repos/<repo> --jq .default_branch; grep -c target-branch .github/dependabot.yml; check-jsonschema vendor.dependabot",
+        "result": "default branch dev; 0 target-branch lines; schema valid; zizmor clean"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-035",
+      "check": "HYG-11",
+      "severity": "COSMETIC",
+      "theme": "T8",
+      "statement": "An agent cannot reproduce the protected-branch rules as code because the github provider is detected but no branch-protection configuration exists.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "cb1a3ea20"
+      ],
+      "verification": {
+        "command": "engine HYG-11; diff against gh api rulesets",
+        "result": "HYG-11 PASS: dev and main rulesets declared as code, exported unchanged"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-037",
+      "check": "NAV-04",
+      "severity": "COSMETIC",
+      "theme": "T6",
+      "statement": "An agent cannot orient itself from a map instead of exploring blindly because no docs/architecture/, ADR directory or diagram exists.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "c3ae6d906"
+      ],
+      "verification": {
+        "command": "engine NAV-04; mermaid-cli 12.2.0 render",
+        "result": "NAV-04 PASS; the overview's sequence diagram renders"
+      },
+      "debt": [],
+      "notes": ""
+    },
+    {
+      "finding": "F-038",
+      "check": "TOOL-06",
+      "severity": "COSMETIC",
+      "theme": "T4",
+      "statement": "An agent cannot learn a bad commit subject before it pushes because the Conventional Commits rule is enforced only on the pull-request title in CI, and no local commit-message rule exists.",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "f73c2e225",
+        "2b4d209d2"
+      ],
+      "verification": {
+        "command": "lefthook run commit-msg (bad/good message); npx commitlint --from <base> --to HEAD; commitlint over 60 dev commits",
+        "result": "bad refused, good passes; T4 range passes; dev: only the one non-conventional commit fails"
+      },
+      "debt": [],
+      "notes": "After the reword: f73c2e225 is eb52c226e, 2b4d209d2 is 544b682f2."
+    },
+    {
+      "finding": "F-039",
+      "check": "AGT-11",
+      "severity": "DEGRADER",
+      "theme": "T7",
+      "statement": "An agent cannot trust every specific line of AGENTS.md because three of them name a command, a file or a state that does not resolve (npm test:coverage, __mocks__/sweetAlert2.ts, a root .env).",
+      "status": "done",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [
+        "4df20bc29"
+      ],
+      "verification": {
+        "command": "test -f __mocks__/sweetalert2.ts; git ls-files .env; npm run test:coverage exists",
+        "result": "all three lines now resolve (test:coverage fixed in T5)"
+      },
+      "debt": [],
+      "notes": "T5 fixed one of the three lines: npm test:coverage is now npm run test:coverage (be2cb94d7)."
+    },
+    {
+      "finding": "F-040",
+      "check": "NAV-05",
+      "severity": "COSMETIC",
+      "theme": "T6",
+      "statement": "An agent cannot read intent from the source of every exported symbol because 89 of 266 exported TypeScript declarations (33%) have no doc comment.",
+      "status": "partial",
+      "by": "agent",
+      "date": "2026-11-11",
+      "reason": null,
+      "commits": [],
+      "verification": {
+        "command": "engine NAV-05",
+        "result": "NAV-05 PARTIAL 177/266 (67%); recorded only, owner choice"
+      },
+      "debt": [
+        {
+          "what": "exported TypeScript declarations without a doc comment",
+          "count": 89,
+          "baseline_file": null
+        }
+      ],
+      "notes": ""
+    }
+  ],
+  "not_queued": [
+    {
+      "finding": "F-005",
+      "check": "SEC-02",
+      "severity": "BLOCKER",
+      "note": "Owner: false positive; placeholder literals in unit tests, verified line by line."
+    },
+    {
+      "finding": "F-006",
+      "check": "SEC-02",
+      "severity": "BLOCKER",
+      "note": "Owner: false positive; placeholder literals in unit tests, verified line by line."
+    },
+    {
+      "finding": "F-007",
+      "check": "SEC-02",
+      "severity": "BLOCKER",
+      "note": "Owner: false positive; placeholder literals in unit tests, verified line by line."
+    },
+    {
+      "finding": "F-008",
+      "check": "SEC-02",
+      "severity": "BLOCKER",
+      "note": "Owner: false positive; placeholder literals in unit tests, verified line by line."
+    },
+    {
+      "finding": "F-015",
+      "check": "CI-03",
+      "severity": "DEGRADER",
+      "note": "Owner: false positive, verified line by line. echo of a Markdown table row."
+    },
+    {
+      "finding": "F-016",
+      "check": "CI-03",
+      "severity": "DEGRADER",
+      "note": "Owner: false positive, verified line by line. echo of a Markdown table row."
+    },
+    {
+      "finding": "F-017",
+      "check": "CI-03",
+      "severity": "DEGRADER",
+      "note": "Owner: false positive, verified line by line. echo of release-notes text."
+    },
+    {
+      "finding": "F-018",
+      "check": "CI-03",
+      "severity": "DEGRADER",
+      "note": "Owner: false positive, verified line by line. echo of an instruction for a person."
+    },
+    {
+      "finding": "F-023",
+      "check": "TST-04",
+      "severity": "DEGRADER",
+      "note": "Owner: false positive, verified line by line. AGENTS.md:114 documents npm test -- path/to/__tests__ inline."
+    },
+    {
+      "finding": "F-036",
+      "check": "NAV-03",
+      "severity": "COSMETIC",
+      "note": "Owner: the only oversized file is package-lock.json, a generated lockfile."
+    }
+  ],
+  "log": [
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "State created from docs/agentic-readiness-report/digital-assistant-sdk.audit-report.20261111T072141Z.json: 30 queued, 0 deferred, 10 not queued."
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference ci.pr_by_agent set to no: owner: 1b, agent stops at the local branch"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference ci.edits_authorised set to package.json scripts, .github/workflows/*, new config files: owner: 2a"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference format.mass_reformat set to yes: owner: 3b; a reformat is its own PR"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference layout.command_runner set to root: owner: 4a, npm scripts at the root"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference tests.stack_dependent set to no: owner: 5a, Jest on jsdom"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference tools.choice set to ask-per-theme: owner: 6, ask per theme"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference extra.reformat set to one Prettier reformat of the whole tree, its own PR before T4: owner: extra a"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference extra.lint-scope set to format, format:check and lint also cover test/ and scripts/; new debt baselined in T5: owner: extra b"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference tools.choice changed from ask-per-theme to recommended: owner: install the linters and tools you require, as recommended"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference branch.base set to stack theme branches on the unmerged agentic-readiness/s1-triage: owner: continue next theme right here; will not push now"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference layout.env_example set to environments/local.env.example: existing schema file, extended not replaced"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference env.log_level_defaults set to UDA_LOG_LEVEL=info, UDA_LOG_LEVELNumber=1 in the schema: owner: set log-level defaults; info, not 1 (Winston name)"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T3 not_started to branch_open: branch agentic-readiness/s1-secrets-env"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-002 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-002 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-004 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-021 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-004 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-021 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-002 note added by agent: Engine re-check still reads EXEC-04 FAIL: it reads only root-level example files, not environments/local.env.example (framework issue #52, engine limit). Both keys are declared."
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference extra.reformat changed from one Prettier reformat of the whole tree, its own PR before T4 to done on agentic-readiness/s1-reformat (1f2e2d779); Markdown and tool-written files excluded: owner: extra a; Markdown left to the T6 linter"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference extra.lint-scope changed from format, format:check and lint also cover test/ and scripts/; new debt baselined in T5 to done (b9ba15d03): format whole tree, lint src+test+scripts; 9 new warnings, 686 total, for T5: owner: extra b"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference hooks.manager set to lefthook: owner: go with lefthook for T4"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference hooks.protected_branches set to dev,main: owner: 1a"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference commit.tool set to commitlint: owner: both, title check plus commitlint"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference commit.option set to C: owner: both (recommended)"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference ci.workflow_linter set to actionlint 1.7.12 + zizmor 1.32.0, both blocking: owner: 2a"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference deps.policy set to Dependabot security updates only; no major bumps: owner: prevent code breaking"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T4 not_started to branch_open: branch agentic-readiness/s1-ci-hooks"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-022 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-022 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-038 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-038 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-019 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-019 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-019 note added by agent: Engine CI-05 PASS; its evidence cites docs mentions of actionlint, the real local route is npm run lint:workflows. CI-03 still reads the 4 echo lines the owner rejected (F-015..F-018)."
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-032 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-033 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-034 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-032 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-033 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-034 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference repo.default_branch set to dev: owner: set default branch to dev"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference ci.pr_by_agent changed from no to yes: owner: push all branches, raise PRs, monitor CI"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference ci.queue_by_agent set to yes: owner: add to merge queue after CI green"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference extra.reformat changed from done on agentic-readiness/s1-reformat (1f2e2d779); Markdown and tool-written files excluded to done on agentic-readiness/s1-reformat (a0e2c3b60, reworded from style: to chore:); Markdown and tool-written files excluded: owner: extra a; reworded by owner approval"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-022 note added by agent: Branch rebased to reword a0e2c3b60 (owner approved): commit 3514ee585 is now 5542f1a9d."
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-038 note added by agent: After the reword: f73c2e225 is eb52c226e, 2b4d209d2 is 544b682f2."
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-019 note added by agent: After the reword: f0bb57ff5 is 473c34f4c, a5b354683 is 7067f9fc1, 31f6f047e is 881c0acf4."
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference tests.coverage_gate set to check: owner: check and CI"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference tests.coverage_metrics set to lines: owner: lines only"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference baseline.audit_dev set to record-only: owner: record only; prod gate stays blocking"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference baseline.form set to eslint --max-warnings budget + counts file docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json: ESLint 8 has no suppressions file"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T5 not_started to branch_open: branch agentic-readiness/s1-baselines"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-011 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-012 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-013 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-014 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-011 in_progress to partial by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-012 in_progress to partial by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-013 in_progress to partial by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-014 in_progress to partial by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-039 note added by agent: T5 fixed one of the three lines: npm test:coverage is now npm run test:coverage (be2cb94d7)."
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T3 branch_open to pr_open: branch agentic-readiness/s1-secrets-env, PR #245"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T4 branch_open to pr_open: branch agentic-readiness/s1-ci-hooks, PR #247"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T3 pr_open to merged: branch agentic-readiness/s1-secrets-env, PR #245, merged as 8b9c9f9f3359"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T4 pr_open to merged: branch agentic-readiness/s1-ci-hooks, PR #247, merged as 5fd22b39918b"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T5 branch_open to pr_open: branch agentic-readiness/s1-baselines, PR #249"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T5 pr_open to merged: branch agentic-readiness/s1-baselines, PR #249, merged as 5378f0266cfa"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference docs.adrs set to public build-time config; branch and release model; authentication; dist built in CI only: owner: all four"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference docs.prose_check set to skip: owner: skip"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference docs.ci_gate set to advisory: owner: advisory, not in CI Gate"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference nav.doc_comments set to record-only: owner: record only"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T6 not_started to branch_open: branch agentic-readiness/s1-docs"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-020 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-026 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-027 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-037 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-040 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-020 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-026 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-027 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-037 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-040 in_progress to partial by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference docs.lint_ratchet set to 15: markdownlint baseline after T6, pages not gated: USAGE 11, AGENTS 3, RELEASE_PROCESS 1"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T6 branch_open to pr_open: branch agentic-readiness/s1-docs, PR #250"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T6 pr_open to merged: branch agentic-readiness/s1-docs, PR #250, merged as bb3cef79242f"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference docs.adr_review set to ADRs 0001-0004 on dev; owner edits or deletes them at the end of the run: owner: leave them on dev"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-026 note added by agent: ADRs 0001-0004 merged with #250; owner reviews them at the end (docs.adr_review)."
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T7 not_started to branch_open: branch agentic-readiness/s1-agents-md"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference agents_md.stubs set to CLAUDE.md pointer only: owner: CLAUDE.md"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference agents_md.reader set to a new engineer who does not know this SDK or its terms: owner's wording"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference docs.language set to en: default, owner confirmed"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference agents_md.comm_long_form set to no: style guide holds the docs rules"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-001 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-009 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-010 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-024 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-025 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-039 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-001 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-009 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-010 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-024 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-025 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-039 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T7 branch_open to pr_open: branch agentic-readiness/s1-agents-md, PR #251"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T7 pr_open to merged: branch agentic-readiness/s1-agents-md, PR #251, merged as a283164a7119"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference security.contact set to GitHub private vulnerability reporting (enabled 2026-11-11 by the agent at the owner's request): owner: use gh and turn it on in the settings"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference ci.branch_protection set to export the live dev and main rulesets as is to .github/rulesets/: owner: export as is"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference index.registration set to project-file: owner: .mcp.json"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference index.first_run_offer set to no: owner: no"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T8 not_started to branch_open: branch agentic-readiness/s1-hygiene"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-003 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-028 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-029 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-030 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-031 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-035 queued to in_progress by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-003 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-028 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-029 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-030 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-031 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "F-035 in_progress to done by agent"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T8 branch_open to pr_open: branch agentic-readiness/s1-hygiene, PR #252"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "theme T8 pr_open to merged: branch agentic-readiness/s1-hygiene, PR #252, merged as 4738ce533b8e"
+    },
+    {
+      "date": "2026-11-11",
+      "phase": "s1",
+      "event": "preference closeout.report set to docs/agentic-readiness-report/digital-assistant-sdk.audit-report.20261111T151647Z.json: score 0.9925, 0 blockers; compare: 26 checks improved, 28 findings closed, TOOL-07 closed by the #247 branch ...: Stage 5 close-out"
+    }
+  ]
+}

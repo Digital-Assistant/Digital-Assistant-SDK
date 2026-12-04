@@ -1,5 +1,7 @@
 # AGENTS.md
 
+This file is read by Claude Code (through `CLAUDE.md`, which imports it) and by every tool that reads `AGENTS.md`: Augment Code, Bolt (StackBlitz), Charm Crush, Cline, Cursor, Devin, Firebase Studio, GitHub Copilot and VS Code, Goose, JetBrains Junie, Jules, Kiro, OpenAI Codex CLI, opencode, Roo Code, Sourcegraph Amp, Trae, Warp, Windsurf and Zed. Keep the rules here, not in `CLAUDE.md`.
+
 ## 1. Project Overview
 
 `@udan/digital-assistant-sdk` is a browser-embedded Digital Assistant (UDA) SDK. It is bundled as UMD/ESM/CJS via webpack and consumed by browser extensions and standalone host apps. In production it runs entirely client-side: it records and replays user click/hover sequences (simulating DOM events, matching clickable nodes), manages a Redux store for recording/flow/validation state, calls backend APIs through a Keycloak-authenticated HTTP client, and renders step tooltips with i18n.
@@ -8,7 +10,7 @@ Stack: TypeScript 4.9 (strict, `allowJs`), Redux Toolkit + redux-thunk, webpack 
 
 ## 2. Codebase-Memory-MCP Integration
 
-This repo is indexed with codebase-memory-mcp (project: `home-kc-Projects-UDAN-Digital-Assistant-SDK`). ALWAYS prefer graph tools over grep for structural discovery:
+This repo is indexed with codebase-memory-mcp (project: `home-kc-Projects-UDAN-Digital-Assistant-SDK`). The server is registered in `.mcp.json` (Claude Code and VS Code read it); tools that read another file copy the `codebase-memory-mcp` entry from `.mcp.json`. The `codebase-memory-mcp` binary must be on `PATH`. Re-index after you pull or switch branches (`index_repository`), and check `index_status` before you trust a result. ALWAYS prefer graph tools over grep for structural discovery:
 
 1. `search_graph` — find functions, classes, routes, variables by pattern
 2. `trace_path` — trace callers/callees (use `direction=inbound` for impact analysis)
@@ -17,7 +19,6 @@ This repo is indexed with codebase-memory-mcp (project: `home-kc-Projects-UDAN-D
 5. `get_architecture` — high-level orientation (packages, hotspots, clusters)
 
 Coverage notes (best-effort, from `index_status`):
-- `.env` is `parse_partial` (lines 1–4 may be missing from graph) — grep it for truth.
 - `dist/`, `environments/`, `node_modules/`, `.git` are excluded by design — not indexed.
 - Fall back to grep for string literals, error messages, config values, and non-code files.
 - Absence from index warnings is NOT a completeness guarantee; grep inside flagged ranges when uncertain.
@@ -32,12 +33,13 @@ Run from repo root.
 - `npm start` — watch build (`--env build=local --mode=development`)
 - `npm test` — Jest (jsdom)
 - `npm run test:watch` — Jest watch mode
-- `npm test:coverage` — Jest with coverage (text, lcov, json, html)
-- `npm run lint` — ESLint over `src/**/*.ts`
-- `npm run format` — Prettier write over `src/**/*.ts`
-- `npm run format:check` — Prettier check (verify only, no writes)
+- `npm run test:coverage` — Jest with coverage (text, lcov, json, html); fails below the coverage floor (80% lines)
+- `npm run lint` — ESLint over `src/`, `test/` and `scripts/` (`.ts`, `.js`, `.mjs`); fails above 686 warnings (`--max-warnings`)
+- `npm run lint:workflows` — actionlint and zizmor (offline) over `.github/`; needs both binaries (versions in `ci.yml` `env`)
+- `npm run format` — Prettier write over the whole tree, minus `.prettierignore` (Markdown and tool-written files)
+- `npm run format:check` — Prettier check (verify only, no writes), then `npm run lint`
 - `npm run typecheck` — `tsc --noEmit`
-- `npm run check` — `format:check` → `typecheck` → `test` (full local gate)
+- `npm run check` — `format:check` (Prettier and lint) → `typecheck` → `test:coverage` (full local gate)
 - `npm run security` — `npm audit` gate: production deps at `high` + `critical` anywhere (dev-only toolchain advisories are reported but non-blocking)
 - `npm run clean` — remove `dist/`
 - `npm run env:generate` — generate `environments/<BUILD_ENV>.env` from env vars (`scripts/generate-env.mjs`, default `local`; `--force` to overwrite)
@@ -54,7 +56,7 @@ Entry point `src/index.ts` bootstraps everything and exposes the public surface:
 |---|---|
 | `src/services/` | API layer + business logic: `apiClient` (axios + Keycloak interceptors), `hostAuthToken` (host-provided bearer: `setAuthToken`/`clearAuthToken`/`setAuthTokenRenewer`), `RecordService`, `SearchService`, `StepEditingService`, `AuthManager`, `TranslateService`, `ErrorLoggerService`, `trackingService`, `userService`, `UserVote` |
 | `src/store/` | Redux store + slices (`flow`, `recording`, `editableStepForm`, `editing`, `user`, `validation`, `notification`) + selectors. Single exported `store` instance |
-| `src/util/` | Framework-agnostic helpers. Core DOM-matching engine under `util/node/` (`checkNode`, `searchNodes`, `isClickableNode`, `getClickedInputLabels`, `events`, `getNodeInfo`, …); `util/browser/`, `util/screen/`, `util/storage.ts`, `util/translate/` (i18n), `util/playback/` (PlaybackService), `util/recording/`, `util/validation/` |
+| `src/util/` | Framework-agnostic helpers. Core DOM-matching engine under `util/node/` (`checkNode`, `searchNodes`, `isClickableNode`, `getClickedInputLabels`, `events`, `getNodeInfo`, …); `util/browser/`, `util/screen/`, `util/storage/` (`StorageUtil`), `util/translate/` (i18n), `util/playback/` (PlaybackService), `util/recording/`, `util/validation/` |
 | `src/config/` | `AppConfig`, `CustomConfig`, `environment.ts` (runtime TEST/PROD resolver for the backend, token, LLM and Keycloak URLs), `constants.ts` (incl. `Environment`, `enableNodeTypeSelection`), `endpoints.ts` |
 | `src/models/` | `AuthData`, `CSPData`, `UDASessionData` |
 | `src/types/` | Global ambient type declarations (`domjson.d.ts`) |
@@ -75,7 +77,8 @@ Known hotspots (high fan-in — treat changes here as risky): `store/slices/edit
 
 ## 6. Conventions
 
-- **Code style**: Prettier + ESLint (`eslint-plugin-prettier`) over `src/**/*.ts` only. 4-space indentation. No comments unless they explain non-obvious logic — prefer self-documenting code.
+- **Code style**: Prettier + ESLint (`eslint-plugin-prettier`) over the whole tree (Prettier) and `src/`, `test/`, `scripts/` (ESLint). 4-space indentation in code; 2 in YAML and JSON. No comments unless they explain non-obvious logic — prefer self-documenting code. Config: `.prettierrc.js` and `.prettierignore` (Prettier), `.eslintrc.js` (ESLint), `tsconfig.json` (TypeScript; the build uses `tsconfig.build.json`).
+- **Naming**: file names are camelCase (`apiClient.ts`, `trackingService.ts`); a file whose main export is a class or a PascalCase object is PascalCase and named after it (`AuthManager.ts`, `AppConfig.ts`). Redux slices are `<domain>Slice.ts`; a test is `<module>.test.ts` in the `__tests__/` beside it. Classes, interfaces and types are PascalCase with no `I` prefix; functions and variables are camelCase; module constants are UPPER_SNAKE_CASE (`DEFAULT_ENVIRONMENT`). Older exceptions stay as they are: `util/error/error-log.ts`, and PascalCase files that export functions (`RecordService.ts`, `SearchService.ts`, `StepEditingService.ts`, `StepEditingWorkflow.ts`, `UserVote.ts`, `KeycloakStore.ts`); new files follow the rule.
 - **TypeScript**: `strict: true`. Prefer interfaces; `allowJs` is on, so some `.js` exists. Avoid `any` except at deliberate boundaries (DOM/extension interop, e.g. `(window as any)`).
 - **Testing**: unit tests colocated in `src/**/__tests__/*.test.ts` (see Testing Conventions).
 - **Redux**: per-domain slices in `src/store/slices/`, exported barrel `index.ts`, colocated selectors. Async via redux-thunk. Slice state persisted via `saveStateToStorage`/load helpers in `util/storage`.
@@ -96,11 +99,12 @@ Known hotspots (high fan-in — treat changes here as risky): `store/slices/edit
 
 ## 8. Security
 
+- Never edit, skip or delete a test in `src/**/__tests__/` or the shared setup in `test/` to make a failing test pass; change a test only together with the code change that needs it. This covers every `*.test.ts` and `*.spec.ts` file.
 - Never log, print, or commit secrets: `.env`, `local.env`, API keys, access tokens, session keys, or Keycloak credentials.
 - All `environments/*.env` files and the root `.env` are gitignored; `environments/local.env.example` is the only committed env file and must contain no real values.
 - **Rotate credentials that were previously committed** (the old `environments/local.env` is in git history). Untracking a file does not remove it from history, so exposed values must be rotated.
 - **Build-time leakage**: `process.env.*` values referenced in `src/` are inlined into the browser bundle by dotenv-webpack. Treat every value in `environments/*.env` (and every CI-provided value) as public. The env schema holds public keys only; secret keys (`keycloakClientSecret`, `profanityKey`, `googleTranslateApiKey`, `googleAnalyticsSecretKey`) are not referenced in `src/`, not mapped in workflows, and `check-build-env.mjs` fails the build if one has a value. `CustomConfig.clientSecret` is optional and deprecated: the token request body carries it only when set, with one console warning. Never put a value in a build env or an example.
-- `.env` exists in the repo root — do not add it to `package.json` `files` or the webpack bundle. Verify no secrets are bundled into `dist/`.
+- A root `.env`, if you create one, is git-ignored: never add it to `package.json` `files` or the webpack bundle. Verify no secrets are bundled into `dist/`.
 - Auth flows (Keycloak, `jwt-decode`, `AuthManager`) carry bearer tokens through `apiClient` interceptors. Interceptor logic (401 handling, logout) is security-sensitive — changes require review.
 - Sanitize user-generated content: recording payloads and step metadata are validated (profanity check via `profanityCheck`) before persistence. Preserve that boundary.
 
@@ -112,15 +116,29 @@ Standard change loop:
 2. Implement the change following section 6 conventions.
 3. Run `npm run check` (format + typecheck + tests); fix any regressions.
 4. Add/update colocated unit tests; run `npm test` (targeted: `npm test -- path/to/__tests__`).
+
+   Run a single test or a single file:
+
+   ```bash
+   npx jest -t '<test name>'                            # one test by name
+   npx jest src/config/__tests__/environment.test.ts    # one test file
+   ```
+
 5. Run `npm run build` to confirm the bundle compiles.
 6. Public API changes ship through the release pipeline — `dist/` is built in CI and never committed (see § 7).
+
+Definition of done: when a change alters a public interface, observable behaviour, the architecture or a decision, update the affected documentation (`docs/`, `USAGE.md`, this file) and the decision records in `docs/adr/` in the same change set.
+
+The agentic-readiness state is `docs/agentic-readiness/digital-assistant-sdk-agentic-readiness-STATE.md`: check it when you change tooling, CI, docs or this file. Skipped findings in it are final.
+
+Docs: follow `docs/STYLE_GUIDE.md`; decisions of record are in `docs/adr/` (rules: `docs/ADR_POLICY.md`); the architecture map is `docs/architecture/overview.md`; the index is `docs/README.md`.
 
 ## 10. Testing Conventions
 
 - **Discovery**: `testMatch` = `**/src/**/__tests__/**/*.[jt]s?(x)` and `**/src/**/?(*.)+(spec|test).[jt]s?(x)`. Tests live next to the code they cover, inside `__tests__/`.
 - **Environment**: `testEnvironment: 'jsdom'`. DOM APIs (`window`, `document`, `Element`) are available but minimal — polyfill in tests when needed.
 - **Setup**: `test/setup.ts` runs before all suites. It globally mocks `winston` (prevents ESM/CJS parsing errors + keeps output clean) and `parse-domain` (ESM-only), seeds `window.UDAGlobalConfig`/`udaSpecialNodes`, and polyfills `Element.prototype.scrollTo`. Do not remove these mocks — they are load-bearing.
-- **External mocks**: `__mocks__/sweetAlert2.ts` stubs browser alert UI for tests.
+- **External mocks**: `__mocks__/sweetalert2.ts` stubs browser alert UI for tests.
 - **Mocking libraries**: use `axios-mock-adapter` for `apiClient`/axios HTTP, `redux-mock-store` for testing thunks and slice flows without a real store.
 - **Pattern**: one `describe` block per unit, focused `it` cases with arrange/act/assert; export-only functions (RecordService, StepEditingService) are tested via their public names — use the aliased exports where they differ from action names.
 - **Coverage**: default off; run `npm run test:coverage` for reports (text/lcov/json/html).
@@ -134,6 +152,18 @@ from these prefixes:
 - `fix:` → PATCH bump
 - `feat!:` / `fix!:` → MAJOR bump (breaking change)
 - `chore:`, `docs:`, `test:`, `refactor:` → no bump, still recorded
+
+Allowed types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `revert` (no `style`).
+One rule checks them in three places: the PR title (`pr-title.yml`), each commit locally (lefthook
+`commit-msg`, `commitlint.config.mjs`) and each pushed commit in CI (`Commit Subjects`). Change the
+type list in `pr-title.yml` and `commitlint.config.mjs` together.
+
+**Local hooks (lefthook, `lefthook.yml`):** `npm install` installs them; run `npx lefthook install` if a
+clone has none. `pre-commit` refuses a commit on `dev` or `main`, and checks the staged files with
+Prettier, gitleaks and (for `.github/` YAML) `npm run lint:workflows`. `commit-msg` runs commitlint.
+Install gitleaks, actionlint and zizmor at the versions pinned in `ci.yml` `env` to get those checks
+locally; a hook skips a missing binary and says so. CI is the gate. Never commit with `--no-verify`:
+fix what the hook reports.
 
 **Branch strategy** (`feature → dev → main`):
 - All work happens on feature branches and is PR'd into `dev`. Never commit directly to `dev` or `main`.
@@ -156,12 +186,18 @@ from these prefixes:
 | `check-build-env.mjs` | CI / `verify` (after build); Release / `pack` (before pack) | **Blocking** for secrets; empty PROD URLs block PRs into `main`, pushes to `main` and publish, warn elsewhere |
 | `scripts/ci/pack-check.sh` | CI / `pack` (artifact `sdk-tarball`); Release / `pack` (before attach and stage) | **Blocking**; same URL strictness as `check-build-env.mjs` |
 | `npm run security` | CI / `audit` (+ weekly Security Audit) | **Blocking** (production deps at `high`; `critical` anywhere) |
+| `npm run lint:workflows` | CI / `workflow-lint` | **Blocking** |
+| `commitlint` over the pushed commits | CI / `commits` | **Blocking** |
 
-**Known lint debt:** the ESLint config downgrades `no-explicit-any`,
-`no-unused-vars`, `ban-ts-comment`, `ban-types`, `no-var-requires`, `no-var`, and
-`prefer-const` to warnings. These surface 600+ warnings across the legacy codebase;
-formatting (`prettier/prettier`) remains an error. Gradual cleanup is a tracked
-follow-up.
+**Quality baseline (no new violations):** today's debt is counted in
+`docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json`. The ESLint config
+downgrades `no-explicit-any`, `no-unused-vars`, `ban-ts-comment`, `ban-types`,
+`no-var-requires`, `no-var` and `prefer-const` to warnings: 686 of them, capped by
+`--max-warnings 686` in `lint`, which `format:check` runs. The coverage floor is 80% line
+coverage (`coverageThreshold` in `jest.config.ts`), enforced by `test:coverage` in `check` and
+CI. A baseline only goes down and a coverage floor only goes up; raising either needs the
+owner. When you fix warnings or raise coverage, lower the budget or raise the floor in the
+same change.
 
 **Known audit debt:** `npm audit` reports dev-only toolchain advisories (chiefly
 `braces`/`micromatch`, which currently have no patched release). The `security` gate
@@ -175,5 +211,15 @@ staged on npm as **`next`** (Trusted Publishing, maintainer approval on npmjs.co
 `latest` moves only after a Client TEST pass (`npm dist-tag add ... latest`; rollback is the
 same command with the previous version).
 Release Please and the back-merge job open PRs with a GitHub App token
-(`vars.RELEASE_APP_ID`, `secrets.RELEASE_APP_PRIVATE_KEY`) so CI runs on them. Merge method is a merge commit; default branch is `main`. Dependabot is security-only for npm and quarterly for GitHub Actions (lessons in `RELEASE_PROCESS.md`, "Merge method and Dependabot"). **See `RELEASE_PROCESS.md` for the full step-by-step
+(`vars.RELEASE_APP_ID`, `secrets.RELEASE_APP_PRIVATE_KEY`) so CI runs on them. Merge method into `dev` is squash (ruleset `Protect dev branch`, since 2026-11-02; PR title becomes the commit), `dev` to `main` is a merge commit; default branch is `dev` (since 2026-11-11). Dependabot is security-only for npm and GitHub Actions (lessons in `RELEASE_PROCESS.md`, "Merge method and Dependabot"). **See `RELEASE_PROCESS.md` for the full step-by-step
 release lifecycle, ruleset setup, branch hygiene, and the security/rotation notes.**
+
+## 12. How to write for people
+
+These rules apply to chat replies, plans, reports, commit messages, pull request descriptions and docs. The full docs rules are in `docs/STYLE_GUIDE.md`.
+
+- **The reader:** write for a new engineer who does not know this SDK or its terms.
+- **Bottom line first:** put the answer, the result or the decision you need in the first two lines.
+- **Plain language:** short sentences (at most 25 words), active voice, one term per meaning.
+- **Reports:** a status report says what is done, what is not done, what is blocked and what comes next. A done report and a pull request description say what changed, how it was checked and what was not done.
+- **Decisions:** give the context, two to four options with pros and cons, your recommendation and the default.

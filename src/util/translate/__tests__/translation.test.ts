@@ -71,4 +71,18 @@ describe('translate', () => {
         expect(i18next.t).toHaveBeenCalledWith(testKey);
         expect(result).toBe(expectedTranslation);
     });
+
+    it('should fall back to the key string if i18next.t throws', () => {
+        (i18next.t as jest.Mock).mockImplementationOnce(() => {
+            throw new Error('i18n failure');
+        });
+        expect(translate('fallback.key')).toBe('fallback.key');
+    });
+
+    it('should fall back to empty string if i18next.t throws for null/undefined key', () => {
+        (i18next.t as jest.Mock).mockImplementationOnce(() => {
+            throw new Error('i18n failure');
+        });
+        expect(translate(undefined)).toBe('');
+    });
 });

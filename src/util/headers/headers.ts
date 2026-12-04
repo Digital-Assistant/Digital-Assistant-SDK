@@ -22,74 +22,90 @@ const ORIGINAL_KEY: symbol = Symbol.for('__udaOriginalAddEventListener');
  * @param proto The prototype to wrap (e.g., Element.prototype).
  */
 function wrapPrototype(proto: any) {
-    // Do nothing if the prototype is not valid.
-    if (!proto) return;
-    // Check if the prototype has already been wrapped to prevent wrapping it multiple times.
-    if (Object.prototype.hasOwnProperty.call(proto, WRAPPED_FLAG)) return;
-    const original = proto.addEventListener;
-    // Ensure that `addEventListener` is a function before proceeding.
-    if (typeof original !== 'function') return;
-
     try {
-        // Store the original `addEventListener` method using a symbol key.
-        Object.defineProperty(proto, ORIGINAL_KEY, {
-            value: original,
-            configurable: true,
-            writable: false,
-            enumerable: false,
-        });
-        // Set a flag to indicate that this prototype has been wrapped.
-        Object.defineProperty(proto, WRAPPED_FLAG, {
-            value: true,
-            configurable: true,
-            writable: false,
-            enumerable: false,
-        });
-    } catch (_) {
-        // Fallback for environments where Object.defineProperty might fail.
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore
-        proto[ORIGINAL_KEY] = original;
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore
-        proto[WRAPPED_FLAG] = true;
-    }
+        // Do nothing if the prototype is not valid.
+        if (!proto) return;
+        // Check if the prototype has already been wrapped to prevent wrapping it multiple times.
+        if (Object.prototype.hasOwnProperty.call(proto, WRAPPED_FLAG)) return;
+        const original = proto.addEventListener;
+        // Ensure that `addEventListener` is a function before proceeding.
+        if (typeof original !== 'function') return;
 
-    // Replace `addEventListener` with a wrapped version.
-    proto.addEventListener = function (type: any, listener: any, options: any) {
-        // If the event type is 'click', add the element to the click tracking object.
-        if (type === 'click') {
-            // @ts-ignore - "this" refers to the EventTarget element.
-            AddToClickObjectModule.AddToClickObjects(this);
+        try {
+            // Store the original `addEventListener` method using a symbol key.
+            Object.defineProperty(proto, ORIGINAL_KEY, {
+                value: original,
+                configurable: true,
+                writable: false,
+                enumerable: false,
+            });
+            // Set a flag to indicate that this prototype has been wrapped.
+            Object.defineProperty(proto, WRAPPED_FLAG, {
+                value: true,
+                configurable: true,
+                writable: false,
+                enumerable: false,
+            });
+        } catch (_) {
+            // Fallback for environments where Object.defineProperty might fail.
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            proto[ORIGINAL_KEY] = original;
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            proto[WRAPPED_FLAG] = true;
         }
-        // Call the original `addEventListener` method.
-        const orig: Function = proto[ORIGINAL_KEY] || original;
-        return orig.call(this, type, listener, options);
-    };
+
+        // Replace `addEventListener` with a wrapped version.
+        proto.addEventListener = function (
+            type: any,
+            listener: any,
+            options: any,
+        ) {
+            // If the event type is 'click', add the element to the click tracking object.
+            if (type === 'click') {
+                try {
+                    // @ts-ignore - "this" refers to the EventTarget element.
+                    AddToClickObjectModule.AddToClickObjects(this);
+                } catch {
+                    // Never block the host app's event listener registration.
+                }
+            }
+            // Call the original `addEventListener` method.
+            const orig: Function = proto[ORIGINAL_KEY] || original;
+            return orig.call(this, type, listener, options);
+        };
+    } catch {
+        // Ignore prototypes that cannot be wrapped.
+    }
 }
 
 /**
  * Initializes click tracking by wrapping the `addEventListener` method on common DOM prototypes.
  */
 export const initializeClickTracking = () => {
-    // A list of common prototypes that provide `addEventListener` in browsers and jsdom.
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore
-    const targets: any[] = [
-        typeof EventTarget !== 'undefined' ? EventTarget.prototype : null,
+    try {
+        // A list of common prototypes that provide `addEventListener` in browsers and jsdom.
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
-        typeof Node !== 'undefined' ? Node.prototype : null,
-        // @ts-ignore
-        typeof Element !== 'undefined' ? Element.prototype : null,
-        // @ts-ignore
-        typeof Document !== 'undefined' ? Document.prototype : null,
-        // @ts-ignore
-        typeof Window !== 'undefined' ? Window.prototype : null,
-    ];
+        const targets: any[] = [
+            typeof EventTarget !== 'undefined' ? EventTarget.prototype : null,
+            // @ts-ignore
+            typeof Node !== 'undefined' ? Node.prototype : null,
+            // @ts-ignore
+            typeof Element !== 'undefined' ? Element.prototype : null,
+            // @ts-ignore
+            typeof Document !== 'undefined' ? Document.prototype : null,
+            // @ts-ignore
+            typeof Window !== 'undefined' ? Window.prototype : null,
+        ];
 
-    // Iterate over the target prototypes and wrap them.
-    for (const proto of targets) {
-        wrapPrototype(proto);
+        // Iterate over the target prototypes and wrap them.
+        for (const proto of targets) {
+            wrapPrototype(proto);
+        }
+    } catch {
+        // Ignore initialization errors in restricted environments.
     }
 };
 
@@ -98,32 +114,36 @@ export const initializeClickTracking = () => {
  * This is an optional helper function, mainly for use in tests or for manual resets.
  */
 export const resetClickTracking = () => {
-    // The list of prototypes to reset.
-    const protos: any[] = [
-        // @ts-ignore
-        typeof EventTarget !== 'undefined' ? EventTarget.prototype : null,
-        // @ts-ignore
-        typeof Node !== 'undefined' ? Node.prototype : null,
-        // @ts-ignore
-        typeof Element !== 'undefined' ? Element.prototype : null,
-        // @ts-ignore
-        typeof Document !== 'undefined' ? Document.prototype : null,
-        // @ts-ignore
-        typeof Window !== 'undefined' ? Window.prototype : null,
-    ];
-    // Iterate over the prototypes and restore the original `addEventListener`.
-    for (const Proto of protos) {
-        if (!Proto) continue;
-        // Check if the prototype was wrapped before trying to restore it.
-        if (Proto[WRAPPED_FLAG] && Proto[ORIGINAL_KEY]) {
-            Proto.addEventListener = Proto[ORIGINAL_KEY];
-            try {
-                // Clean up the properties added during wrapping.
-                delete Proto[ORIGINAL_KEY];
-                delete Proto[WRAPPED_FLAG];
-            } catch (_) {
-                // Ignore errors during cleanup, as they are not critical.
+    try {
+        // The list of prototypes to reset.
+        const protos: any[] = [
+            // @ts-ignore
+            typeof EventTarget !== 'undefined' ? EventTarget.prototype : null,
+            // @ts-ignore
+            typeof Node !== 'undefined' ? Node.prototype : null,
+            // @ts-ignore
+            typeof Element !== 'undefined' ? Element.prototype : null,
+            // @ts-ignore
+            typeof Document !== 'undefined' ? Document.prototype : null,
+            // @ts-ignore
+            typeof Window !== 'undefined' ? Window.prototype : null,
+        ];
+        // Iterate over the prototypes and restore the original `addEventListener`.
+        for (const Proto of protos) {
+            if (!Proto) continue;
+            // Check if the prototype was wrapped before trying to restore it.
+            if (Proto[WRAPPED_FLAG] && Proto[ORIGINAL_KEY]) {
+                Proto.addEventListener = Proto[ORIGINAL_KEY];
+                try {
+                    // Clean up the properties added during wrapping.
+                    delete Proto[ORIGINAL_KEY];
+                    delete Proto[WRAPPED_FLAG];
+                } catch (_) {
+                    // Ignore errors during cleanup, as they are not critical.
+                }
             }
         }
+    } catch {
+        // Ignore reset errors in restricted environments.
     }
 };
