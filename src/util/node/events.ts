@@ -7,7 +7,17 @@
  * @param listener The function to be called when the event is triggered.
  */
 export const on = (eventType: any, listener: any) => {
-    document.addEventListener(eventType, listener);
+    try {
+        if (
+            typeof document === 'undefined' ||
+            typeof document.addEventListener !== 'function'
+        ) {
+            return;
+        }
+        document.addEventListener(eventType, listener);
+    } catch (err) {
+        console.error(`Error attaching listener for ${eventType}:`, err);
+    }
 };
 
 /**
@@ -16,7 +26,17 @@ export const on = (eventType: any, listener: any) => {
  * @param listener The listener function to be removed.
  */
 export const off = (eventType: any, listener: any) => {
-    document.removeEventListener(eventType, listener);
+    try {
+        if (
+            typeof document === 'undefined' ||
+            typeof document.removeEventListener !== 'function'
+        ) {
+            return;
+        }
+        document.removeEventListener(eventType, listener);
+    } catch (err) {
+        console.error(`Error removing listener for ${eventType}:`, err);
+    }
 };
 
 /**
@@ -26,15 +46,29 @@ export const off = (eventType: any, listener: any) => {
  * @param listener The function to be called once when the event is triggered.
  */
 export const once = (eventType: any, listener: any) => {
-    // Define a handler that will be removed after execution.
-    const handleEventOnce = (event: any) => {
-        // Call the original listener.
-        listener(event);
-        // Remove the event listener so it doesn't fire again.
-        off(eventType, handleEventOnce);
-    };
-    // Attach the single-use event handler.
-    on(eventType, handleEventOnce);
+    try {
+        // Define a handler that will be removed after execution.
+        const handleEventOnce = (event: any) => {
+            try {
+                // Call the original listener.
+                if (typeof listener === 'function') {
+                    listener(event);
+                }
+            } catch (err) {
+                console.error(
+                    `Error executing once listener for ${eventType}:`,
+                    err,
+                );
+            } finally {
+                // Remove the event listener so it doesn't fire again.
+                off(eventType, handleEventOnce);
+            }
+        };
+        // Attach the single-use event handler.
+        on(eventType, handleEventOnce);
+    } catch (err) {
+        console.error(`Error attaching once listener for ${eventType}:`, err);
+    }
 };
 
 /**
@@ -43,8 +77,19 @@ export const once = (eventType: any, listener: any) => {
  * @param data The data to be passed with the event.
  */
 export const trigger = (eventType: any, data: any) => {
-    // Create a new CustomEvent with the specified type and data.
-    const event = new CustomEvent(eventType, data);
-    // Dispatch the event on the document.
-    document.dispatchEvent(event);
+    try {
+        if (
+            typeof document === 'undefined' ||
+            typeof CustomEvent === 'undefined' ||
+            typeof document.dispatchEvent !== 'function'
+        ) {
+            return;
+        }
+        // Create a new CustomEvent with the specified type and data.
+        const event = new CustomEvent(eventType, data);
+        // Dispatch the event on the document.
+        document.dispatchEvent(event);
+    } catch (err) {
+        console.error(`Error triggering event ${eventType}:`, err);
+    }
 };

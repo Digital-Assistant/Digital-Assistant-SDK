@@ -118,6 +118,17 @@ function getLogger(): winston.Logger {
     return sharedLogger;
 }
 
+function safeStringify(value: unknown): string {
+    if (typeof value === 'string') {
+        return value;
+    }
+    try {
+        return JSON.stringify(value);
+    } catch {
+        return String(value);
+    }
+}
+
 // Console logger that supports both Winston level strings and legacy numeric levels.
 export const UDAConsoleLogger = {
     /**
@@ -126,18 +137,20 @@ export const UDAConsoleLogger = {
      * Numeric mapping: 1→info, 2→warn, 3→debug, 4→verbose (default is info).
      */
     info: function (mes: any, levelNumber: number = 0) {
-        // Get the logger instance.
-        const logger = getLogger();
+        try {
+            // Get the logger instance.
+            const logger = getLogger();
 
-        // Resolve the console log level.
-        const consoleLevel: WinstonLevel = resolveConsoleLevel();
+            // Resolve the console log level.
+            const consoleLevel: WinstonLevel = resolveConsoleLevel();
 
-        // Log the message at the selected level.
-        // The console transport will only emit if the level is at or above the configured console level.
-        if (levelNumber >= (process.env.UDA_LOG_LEVELNumber || 1)) {
-            (logger as any)[consoleLevel]?.(
-                typeof mes === 'string' ? mes : JSON.stringify(mes),
-            );
+            // Log the message at the selected level.
+            // The console transport will only emit if the level is at or above the configured console level.
+            if (levelNumber >= (process.env.UDA_LOG_LEVELNumber || 1)) {
+                (logger as any)[consoleLevel]?.(safeStringify(mes));
+            }
+        } catch {
+            // Logging must never crash callers.
         }
     },
 };
@@ -152,33 +165,37 @@ export const UDAErrorLogger = {
         message: any,
         exception: any = { message: 'Error' },
     ) {
-        // If the message is not a string, stringify it for better logging.
-        const errorMessage =
-            typeof message === 'string' ? message : JSON.stringify(message);
-
-        let finalMessage: string;
-
         try {
-            // Retrieve user authentication data from storage.
-            const UDAUserAuthData: any = await StorageUtil.get(
-                CONFIG.USER_AUTH_DATA_KEY,
-                false,
-            );
-            // Get the user ID from the authentication data.
-            const userId = UDAUserAuthData?.authdata?.id;
-            // Prepend the user ID to the message if it exists.
-            if (userId) {
-                finalMessage = 'UserID: ' + userId + ' Error: ' + errorMessage;
-            } else {
+            // If the message is not a string, stringify it for better logging.
+            const errorMessage = safeStringify(message);
+
+            let finalMessage: string;
+
+            try {
+                // Retrieve user authentication data from storage.
+                const UDAUserAuthData: any = await StorageUtil.get(
+                    CONFIG.USER_AUTH_DATA_KEY,
+                    false,
+                );
+                // Get the user ID from the authentication data.
+                const userId = UDAUserAuthData?.authdata?.id;
+                // Prepend the user ID to the message if it exists.
+                if (userId) {
+                    finalMessage =
+                        'UserID: ' + userId + ' Error: ' + errorMessage;
+                } else {
+                    finalMessage = 'Error: ' + errorMessage;
+                }
+            } catch (e) {
+                // If an error occurs while getting user data, format the message without user ID.
                 finalMessage = 'Error: ' + errorMessage;
             }
-        } catch (e) {
-            // If an error occurs while getting user data, format the message without user ID.
-            finalMessage = 'Error: ' + errorMessage;
-        }
 
-        // Get the logger instance and log the error message.
-        const logger = getLogger();
-        logger.error(finalMessage);
+            // Get the logger instance and log the error message.
+            const logger = getLogger();
+            logger.error(finalMessage);
+        } catch {
+            // Logging must never crash callers.
+        }
     },
 };

@@ -26,43 +26,63 @@ const EXTENSION_BROWSERS = [
  * Reads from `globalThis` so it works in pages, content scripts and service workers.
  */
 export function getBrowserAPI(): any {
-    const root: any = globalThis;
-    if (root.browserAPI?.storage) return root.browserAPI;
-    if (root.browser?.storage) return root.browser;
-    if (root.chrome?.storage) return root.chrome;
-    return null;
+    try {
+        const root: any = globalThis;
+        if (root.browserAPI?.storage) return root.browserAPI;
+        if (root.browser?.storage) return root.browser;
+        if (root.chrome?.storage) return root.chrome;
+        return null;
+    } catch {
+        return null;
+    }
 }
 
 /** True when running without a `window` (e.g. an extension service worker). */
 export function isServiceWorker(): boolean {
-    return typeof window === 'undefined' && typeof self !== 'undefined';
+    try {
+        return typeof window === 'undefined' && typeof self !== 'undefined';
+    } catch {
+        return false;
+    }
 }
 
 /** True when the detected browser name is one that can host an extension. */
 export function isExtensionBrowser(name?: string | null): boolean {
-    const browserName = name?.toLowerCase();
-    return (
-        !!browserName &&
-        EXTENSION_BROWSERS.some((known) => browserName.includes(known))
-    );
+    try {
+        const browserName =
+            typeof name === 'string' ? name.toLowerCase() : undefined;
+        return (
+            !!browserName &&
+            EXTENSION_BROWSERS.some((known) => browserName.includes(known))
+        );
+    } catch {
+        return false;
+    }
 }
 
-const detectedBrowser: any = detect();
+let detectedBrowser: any = null;
 let enablePlugin = false;
 let browserVar: any;
 
-if (detectedBrowser?.name) {
-    if (isExtensionBrowser(detectedBrowser.name)) {
-        enablePlugin = true;
-        browserVar = getBrowserAPI() || detectedBrowser;
+try {
+    detectedBrowser = detect();
+    if (detectedBrowser?.name) {
+        if (isExtensionBrowser(detectedBrowser.name)) {
+            enablePlugin = true;
+            browserVar = getBrowserAPI() || detectedBrowser;
+        } else {
+            browserVar = detectedBrowser;
+        }
     } else {
-        browserVar = detectedBrowser;
+        browserVar = getBrowserAPI();
+        if (browserVar) {
+            enablePlugin = true;
+        }
     }
-} else {
+} catch {
+    detectedBrowser = null;
     browserVar = getBrowserAPI();
-    if (browserVar) {
-        enablePlugin = true;
-    }
+    enablePlugin = Boolean(browserVar);
 }
 
 /** Single flag shared by `StorageUtil.UDABrowserPlugin` and `updateBrowserPlugin`. */

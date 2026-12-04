@@ -10,22 +10,28 @@ import { UDAConsoleLogger } from '../error';
  * @param node The DOM element on which to simulate the mouse leave event.
  */
 export const simulateMouseLeave = (node: any) => {
-    // Create a new 'mouseout' event.
-    const event = new MouseEvent('mouseout', {
-        view: window,
-        bubbles: true,
-        cancelable: true,
-    });
+    try {
+        if (!node || typeof node.dispatchEvent !== 'function') return;
 
-    // Dispatch the event on the node and check if `preventDefault` was called by any handler.
-    const canceled = !node.dispatchEvent(event);
+        // Create a new 'mouseout' event.
+        const event = new MouseEvent('mouseout', {
+            view: typeof window !== 'undefined' ? window : undefined,
+            bubbles: true,
+            cancelable: true,
+        });
 
-    // Log whether the event was canceled or not.
-    if (canceled) {
-        // A handler called `preventDefault`.
-        UDAConsoleLogger.info('mouseleave cancelled');
-    } else {
-        // None of the handlers called `preventDefault`.
-        UDAConsoleLogger.info('mouseleave not cancelled');
+        // Dispatch the event on the node and check if `preventDefault` was called by any handler.
+        const canceled = !node.dispatchEvent(event);
+
+        // Log whether the event was canceled or not.
+        if (canceled) {
+            // A handler called `preventDefault`.
+            UDAConsoleLogger.info('mouseleave cancelled');
+        } else {
+            // None of the handlers called `preventDefault`.
+            UDAConsoleLogger.info('mouseleave not cancelled');
+        }
+    } catch {
+        // Swallow any errors to ensure resilience in both production and test environments.
     }
 };

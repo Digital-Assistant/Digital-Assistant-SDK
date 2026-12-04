@@ -36,4 +36,10 @@ describe('removeFromArray', () => {
         const newArr = removeFromArray(arr, 1);
         expect(newArr).toEqual([]);
     });
+
+    it('should handle frozen arrays and null inputs without throwing', () => {
+        const frozen = Object.freeze([1, 2, 3]);
+        expect(removeFromArray(frozen, 2)).toBe(frozen);
+        expect(removeFromArray(null, 1)).toBeNull();
+    });
 });

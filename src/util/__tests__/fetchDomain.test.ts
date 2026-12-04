@@ -1,4 +1,5 @@
 import { fetchDomain } from '../fetchDomain';
+import { parseDomain } from 'parse-domain';
 
 // Mock the parse-domain library
 jest.mock('parse-domain', () => ({
@@ -89,5 +90,13 @@ describe('fetchDomain', () => {
         setHost('127.0.0.1');
         const domain = fetchDomain();
         expect(domain).toBe('127.0.0.1');
+    });
+
+    it('should fall back to full host when parseDomain throws', () => {
+        setHost('sub.example.com');
+        (parseDomain as jest.Mock).mockImplementationOnce(() => {
+            throw new Error('parse failed');
+        });
+        expect(fetchDomain()).toBe('sub.example.com');
     });
 });

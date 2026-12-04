@@ -7,4 +7,9 @@ describe('removeCircularReference', () => {
         const newObj = removeCircularReference(obj);
         expect(newObj.b).toBeUndefined();
     });
+
+    it('should handle null and primitive inputs safely', () => {
+        expect(removeCircularReference(null)).toBeNull();
+        expect(removeCircularReference('text')).toBe('text');
+    });
 });
