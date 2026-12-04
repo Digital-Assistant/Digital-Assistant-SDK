@@ -71,4 +71,20 @@ describe('detect', () => {
             expect(getUDABrowserPlugin()).toBe(false);
         });
     });
+
+    describe('error handling', () => {
+        it('returns null from getBrowserAPI when accessing chrome throws', () => {
+            Object.defineProperty(root, 'chrome', {
+                configurable: true,
+                get() {
+                    throw new Error('restricted');
+                },
+            });
+            expect(getBrowserAPI()).toBeNull();
+        });
+
+        it('returns false from isExtensionBrowser for non-string runtime values', () => {
+            expect(isExtensionBrowser(123 as unknown as string)).toBe(false);
+        });
+    });
 });

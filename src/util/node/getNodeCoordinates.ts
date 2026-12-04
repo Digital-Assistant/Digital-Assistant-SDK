@@ -23,41 +23,52 @@
  * console.log(coords.top); // Absolute position from the top of the page.
  */
 export const getNodeCoordinates = (element: any, windowSize: any): any => {
-    // Get viewport-relative positioning using the browser API.
-    // This provides the foundation for page-relative calculations.
-    const rect =
-        typeof element?.getBoundingClientRect === 'function'
-            ? element.getBoundingClientRect()
-            : ({ top: 0, left: 0, width: 0, height: 0 } as any);
+    const emptyRect = { top: 0, left: 0, width: 0, height: 0 };
+    try {
+        // Get viewport-relative positioning using the browser API.
+        // This provides the foundation for page-relative calculations.
+        const rect =
+            typeof element?.getBoundingClientRect === 'function'
+                ? element.getBoundingClientRect()
+                : emptyRect;
 
-    // Determine scroll offsets defensively to support different data shapes, especially in tests.
-    const scrollTop =
-        (windowSize?.scrollInfo?.scrollTop ??
-            windowSize?.scrollY ??
-            (typeof window !== 'undefined' ? window.scrollY : 0)) ||
-        0;
-    const scrollLeft =
-        (windowSize?.scrollInfo?.scrollLeft ??
-            windowSize?.scrollX ??
-            (typeof window !== 'undefined' ? window.scrollX : 0)) ||
-        0;
+        // Determine scroll offsets defensively to support different data shapes, especially in tests.
+        const scrollTop =
+            (windowSize?.scrollInfo?.scrollTop ??
+                windowSize?.scrollY ??
+                (typeof window !== 'undefined' ? window.scrollY : 0)) ||
+            0;
+        const scrollLeft =
+            (windowSize?.scrollInfo?.scrollLeft ??
+                windowSize?.scrollX ??
+                (typeof window !== 'undefined' ? window.scrollX : 0)) ||
+            0;
 
-    // Calculate page-relative coordinates by adding the scroll offsets.
-    // This converts the viewport position to an absolute page position.
-    const result = {
-        // Page-relative top: viewport top + amount scrolled vertically.
-        top: (rect.top || 0) + scrollTop,
+        // Calculate page-relative coordinates by adding the scroll offsets.
+        // This converts the viewport position to an absolute page position.
+        const result = {
+            // Page-relative top: viewport top + amount scrolled vertically.
+            top: (rect.top || 0) + scrollTop,
 
-        // Element dimensions remain the same regardless of the scroll position.
-        width: rect.width || 0,
-        height: rect.height || 0,
+            // Element dimensions remain the same regardless of the scroll position.
+            width: rect.width || 0,
+            height: rect.height || 0,
 
-        // Page-relative left: viewport left + amount scrolled horizontally.
-        left: (rect.left || 0) + scrollLeft,
+            // Page-relative left: viewport left + amount scrolled horizontally.
+            left: (rect.left || 0) + scrollLeft,
 
-        // Preserve the original DOMRect for reference and debugging purposes.
-        actualPos: rect,
-    };
+            // Preserve the original DOMRect for reference and debugging purposes.
+            actualPos: rect,
+        };
 
-    return result;
+        return result;
+    } catch {
+        return {
+            top: 0,
+            width: 0,
+            height: 0,
+            left: 0,
+            actualPos: emptyRect,
+        };
+    }
 };

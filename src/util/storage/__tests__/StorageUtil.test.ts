@@ -81,4 +81,76 @@ describe('StorageUtil extension storage routing', () => {
         expect(StorageUtil.getFromStore('sync', true)).toBe('{"a":1}');
         window.localStorage.clear();
     });
+
+    describe('error handling and fallbacks', () => {
+        let consoleErrorSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            consoleErrorSpy = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            consoleErrorSpy.mockRestore();
+            jest.restoreAllMocks();
+        });
+
+        it('returns null on invalid JSON in get()', async () => {
+            window.localStorage.setItem('badJson', '{invalid');
+            await expect(StorageUtil.get('badJson', true)).resolves.toBeNull();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+            window.localStorage.clear();
+        });
+
+        it('swallows QuotaExceededError in add()', async () => {
+            jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+                throw new DOMException('Quota exceeded', 'QuotaExceededError');
+            });
+            await expect(
+                StorageUtil.add({ a: 1 }, 'quotaKey'),
+            ).resolves.toBeUndefined();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+        });
+
+        it('swallows circular JSON errors in add() and setToStore()', async () => {
+            const circular: Record<string, unknown> = {};
+            circular.self = circular;
+            await expect(
+                StorageUtil.add(circular, 'circKey'),
+            ).resolves.toBeUndefined();
+            expect(() =>
+                StorageUtil.setToStore(circular, 'circKey', false),
+            ).not.toThrow();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+        });
+
+        it('swallows SecurityError in remove(), clear(), and getFromStore()', async () => {
+            jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(
+                () => {
+                    throw new DOMException('Blocked', 'SecurityError');
+                },
+            );
+            jest.spyOn(Storage.prototype, 'clear').mockImplementation(() => {
+                throw new DOMException('Blocked', 'SecurityError');
+            });
+            jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+                throw new DOMException('Blocked', 'SecurityError');
+            });
+
+            await expect(StorageUtil.remove('k')).resolves.toBeUndefined();
+            await expect(StorageUtil.clear()).resolves.toBeUndefined();
+            expect(StorageUtil.getFromStore('k', false)).toBeUndefined();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+        });
+
+        it('returns undefined on invalid JSON in getFromStore()', () => {
+            window.localStorage.setItem('corruptSync', '{bad');
+            expect(
+                StorageUtil.getFromStore('corruptSync', false),
+            ).toBeUndefined();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+            window.localStorage.clear();
+        });
+    });
 });

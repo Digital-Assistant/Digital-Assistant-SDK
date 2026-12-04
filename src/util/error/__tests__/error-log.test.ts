@@ -85,6 +85,20 @@ describe('UDAErrorLogger', () => {
         expect(mockError).toHaveBeenCalledWith(expectedMessage);
     });
 
+    it('should handle circular objects without throwing', async () => {
+        const circular: Record<string, unknown> = { name: 'loop' };
+        circular.self = circular;
+        await expect(UDAErrorLogger.error(circular)).resolves.toBeUndefined();
+        expect(mockError).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not throw when logger.error throws', async () => {
+        mockError.mockImplementationOnce(() => {
+            throw new Error('logger failed');
+        });
+        await expect(UDAErrorLogger.error('boom')).resolves.toBeUndefined();
+    });
+
     describe('resolveLogTransportOptions', () => {
         const originalEnv = process.env;
         const originalGlobalConfig = (globalThis as any).UDAGlobalConfig;

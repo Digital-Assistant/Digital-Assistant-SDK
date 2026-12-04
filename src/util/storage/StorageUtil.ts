@@ -38,14 +38,23 @@ export class StorageUtil {
      * Plugin mode (flag set + extension-capable browser) takes precedence over service-worker mode.
      */
     private static getExtensionStorage(): any {
-        const browserVar = getBrowserVar();
-        if (this.UDABrowserPlugin && getEnablePlugin() && browserVar?.storage) {
-            return browserVar.storage;
+        try {
+            const browserVar = getBrowserVar();
+            if (
+                this.UDABrowserPlugin &&
+                getEnablePlugin() &&
+                browserVar?.storage
+            ) {
+                return browserVar.storage;
+            }
+            if (isServiceWorker()) {
+                return getBrowserAPI()?.storage ?? null;
+            }
+            return null;
+        } catch (err) {
+            console.error('Error resolving extension storage:', err);
+            return null;
         }
-        if (isServiceWorker()) {
-            return getBrowserAPI()?.storage ?? null;
-        }
-        return null;
     }
 
     /**
@@ -61,14 +70,19 @@ export class StorageUtil {
         key: string,
         convertToString: boolean = true,
     ): Promise<void> {
-        const value = convertToString ? JSON.stringify(data) : data;
-        const extensionStorage = this.getExtensionStorage();
+        try {
+            const value = convertToString ? JSON.stringify(data) : data;
+            const extensionStorage = this.getExtensionStorage();
 
-        if (extensionStorage) {
-            return extensionStorage.local.set({ [key]: value });
-        }
-        if (typeof window !== 'undefined' && window.localStorage) {
-            return window.localStorage.setItem(key, value);
+            if (extensionStorage?.local?.set) {
+                await extensionStorage.local.set({ [key]: value });
+                return;
+            }
+            if (typeof window !== 'undefined' && window.localStorage) {
+                window.localStorage.setItem(key, value);
+            }
+        } catch (err) {
+            console.error(`Error adding ${key} to storage:`, err);
         }
     }
 
@@ -83,20 +97,25 @@ export class StorageUtil {
         key: string,
         parseAsJson: boolean = true,
     ): Promise<any> {
-        const extensionStorage = this.getExtensionStorage();
-        let item: any = null;
+        try {
+            const extensionStorage = this.getExtensionStorage();
+            let item: any = null;
 
-        if (extensionStorage) {
-            const result = await extensionStorage.local.get([key]);
-            item = result[key];
-        } else if (typeof window !== 'undefined' && window.localStorage) {
-            item = window.localStorage.getItem(key);
-        }
+            if (extensionStorage?.local?.get) {
+                const result = await extensionStorage.local.get([key]);
+                item = result?.[key];
+            } else if (typeof window !== 'undefined' && window.localStorage) {
+                item = window.localStorage.getItem(key);
+            }
 
-        if (!item) {
+            if (!item) {
+                return null;
+            }
+            return parseAsJson ? JSON.parse(item) : item;
+        } catch (err) {
+            console.error(`Error getting ${key} from storage:`, err);
             return null;
         }
-        return parseAsJson ? JSON.parse(item) : item;
     }
 
     /**
@@ -105,13 +124,18 @@ export class StorageUtil {
      * @param key The key of the data to remove.
      */
     public static async remove(key: string): Promise<void> {
-        const extensionStorage = this.getExtensionStorage();
+        try {
+            const extensionStorage = this.getExtensionStorage();
 
-        if (extensionStorage) {
-            return extensionStorage.local.remove([key]);
-        }
-        if (typeof window !== 'undefined' && window.localStorage) {
-            return window.localStorage.removeItem(key);
+            if (extensionStorage?.local?.remove) {
+                await extensionStorage.local.remove([key]);
+                return;
+            }
+            if (typeof window !== 'undefined' && window.localStorage) {
+                window.localStorage.removeItem(key);
+            }
+        } catch (err) {
+            console.error(`Error removing ${key} from storage:`, err);
         }
     }
 
@@ -119,13 +143,18 @@ export class StorageUtil {
      * Clears all data from the appropriate storage mechanism.
      */
     public static async clear(): Promise<void> {
-        const extensionStorage = this.getExtensionStorage();
+        try {
+            const extensionStorage = this.getExtensionStorage();
 
-        if (extensionStorage) {
-            return extensionStorage.local.clear();
-        }
-        if (typeof window !== 'undefined' && window.localStorage) {
-            return window.localStorage.clear();
+            if (extensionStorage?.local?.clear) {
+                await extensionStorage.local.clear();
+                return;
+            }
+            if (typeof window !== 'undefined' && window.localStorage) {
+                window.localStorage.clear();
+            }
+        } catch (err) {
+            console.error('Error clearing storage:', err);
         }
     }
 
@@ -138,22 +167,28 @@ export class StorageUtil {
      * @param isRaw If `true`, `data` is stored as-is without JSON.stringify.
      */
     public static setToStore = (data: any, key: string, isRaw: boolean) => {
-        const serializedData = !isRaw ? JSON.stringify(data) : data;
-        const extensionStorage = StorageUtil.getExtensionStorage();
+        try {
+            const serializedData = !isRaw ? JSON.stringify(data) : data;
+            const extensionStorage = StorageUtil.getExtensionStorage();
 
-        if (extensionStorage) {
-            extensionStorage.local
-                .set({ [key]: serializedData })
-                .catch((err: Error) => {
-                    console.error(
-                        `Error saving ${key} to extension storage:`,
-                        err,
-                    );
-                });
-        } else if (typeof window !== 'undefined' && window.localStorage) {
-            window.localStorage.setItem(key, serializedData);
-        } else {
-            console.warn('Storage not available. Use async methods instead.');
+            if (extensionStorage?.local?.set) {
+                extensionStorage.local
+                    .set({ [key]: serializedData })
+                    ?.catch((err: Error) => {
+                        console.error(
+                            `Error saving ${key} to extension storage:`,
+                            err,
+                        );
+                    });
+            } else if (typeof window !== 'undefined' && window.localStorage) {
+                window.localStorage.setItem(key, serializedData);
+            } else {
+                console.warn(
+                    'Storage not available. Use async methods instead.',
+                );
+            }
+        } catch (err) {
+            console.error(`Error saving ${key} to store:`, err);
         }
     };
 
@@ -165,20 +200,25 @@ export class StorageUtil {
      * @param isRaw If `true`, the raw string is returned without JSON.parse.
      */
     public static getFromStore = (key: string, isRaw: boolean) => {
-        if (StorageUtil.getExtensionStorage()) {
-            console.warn(
-                `getFromStore() is synchronous and cannot access extension storage. Use async get() method instead for key: ${key}`,
-            );
-            return undefined;
-        }
+        try {
+            if (StorageUtil.getExtensionStorage()) {
+                console.warn(
+                    `getFromStore() is synchronous and cannot access extension storage. Use async get() method instead for key: ${key}`,
+                );
+                return undefined;
+            }
 
-        if (typeof window !== 'undefined' && window.localStorage) {
-            const data = window.localStorage.getItem(key);
-            if (data) return !isRaw ? JSON.parse(data) : data;
-        } else {
-            console.warn(
-                'Storage not available. Use async get() method instead.',
-            );
+            if (typeof window !== 'undefined' && window.localStorage) {
+                const data = window.localStorage.getItem(key);
+                if (data) return !isRaw ? JSON.parse(data) : data;
+            } else {
+                console.warn(
+                    'Storage not available. Use async get() method instead.',
+                );
+                return undefined;
+            }
+        } catch (err) {
+            console.error(`Error reading ${key} from store:`, err);
             return undefined;
         }
     };

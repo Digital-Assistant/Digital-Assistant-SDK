@@ -144,4 +144,22 @@ describe('formValidators', () => {
             expect(validateCustomMetadata('a'.repeat(200)).isValid).toBe(true);
         });
     });
+
+    describe('non-string / malformed runtime inputs', () => {
+        it('returns safe invalid results instead of throwing', () => {
+            expect(validateStepName(123 as unknown as string).isValid).toBe(
+                false,
+            );
+            expect(validateTooltip(null as unknown as string).isValid).toBe(
+                false,
+            );
+            expect(
+                validateDelayTime(undefined as unknown as number).isValid,
+            ).toBe(false);
+            expect(validateInput(123 as unknown as string)).toBe(false);
+            expect(
+                validateCustomMetadata({} as unknown as string).isValid,
+            ).toBe(false);
+        });
+    });
 });

@@ -90,4 +90,23 @@ describe('squeezeBody', () => {
         expect(document.body.style.minWidth).toBe('100%');
         expect(document.body.style.float).toBe('none');
     });
+
+    it('should not throw when initSpecialNodes rejects', async () => {
+        const consoleErrorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        (initSpecialNodes as jest.Mock).mockRejectedValueOnce(
+            new Error('init failed'),
+        );
+        await expect(squeezeBody(false)).resolves.toBeUndefined();
+        expect(consoleErrorSpy).toHaveBeenCalled();
+        consoleErrorSpy.mockRestore();
+    });
+
+    it('should handle missing UDAGlobalConfig safely', async () => {
+        (window as unknown as Record<string, unknown>).UDAGlobalConfig =
+            undefined;
+        await expect(squeezeBody(false)).resolves.toBeUndefined();
+        expect(document.body.style.maxWidth).toBe('77%');
+    });
 });

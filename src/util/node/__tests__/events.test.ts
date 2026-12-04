@@ -48,4 +48,56 @@ describe('DOM Events', () => {
             );
         });
     });
+
+    describe('error handling', () => {
+        let consoleErrorSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            consoleErrorSpy = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            consoleErrorSpy.mockRestore();
+            jest.restoreAllMocks();
+        });
+
+        it('should not throw when addEventListener throws', () => {
+            jest.spyOn(document, 'addEventListener').mockImplementation(() => {
+                throw new Error('add failed');
+            });
+            expect(() => on('err-event', handler)).not.toThrow();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+        });
+
+        it('should not throw when removeEventListener throws', () => {
+            jest.spyOn(document, 'removeEventListener').mockImplementation(
+                () => {
+                    throw new Error('remove failed');
+                },
+            );
+            expect(() => off('err-event', handler)).not.toThrow();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+        });
+
+        it('should not throw when dispatchEvent throws', () => {
+            jest.spyOn(document, 'dispatchEvent').mockImplementation(() => {
+                throw new Error('dispatch failed');
+            });
+            expect(() => trigger('err-event', { detail: 1 })).not.toThrow();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+        });
+
+        it('should still unsubscribe once listener when listener throws', () => {
+            const throwingListener = jest.fn(() => {
+                throw new Error('listener boom');
+            });
+            once('once-boom', throwingListener);
+            expect(() => trigger('once-boom', { detail: 1 })).not.toThrow();
+            expect(() => trigger('once-boom', { detail: 2 })).not.toThrow();
+            expect(throwingListener).toHaveBeenCalledTimes(1);
+            expect(consoleErrorSpy).toHaveBeenCalled();
+        });
+    });
 });

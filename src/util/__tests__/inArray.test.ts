@@ -30,4 +30,15 @@ describe('inArray', () => {
         const arr = [1, 'b', 3];
         expect(inArray('b', arr)).toBe(true); // Swapped arguments
     });
+
+    it('should return false safely for null, undefined, or throwing array-like objects', () => {
+        expect(inArray('a', null)).toBe(false);
+        expect(inArray('a', undefined)).toBe(false);
+        const throwing = {
+            includes() {
+                throw new Error('boom');
+            },
+        };
+        expect(inArray('a', throwing)).toBe(false);
+    });
 });

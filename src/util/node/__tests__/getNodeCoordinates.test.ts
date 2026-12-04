@@ -8,4 +8,20 @@ describe('getNodeCoordinates', () => {
         });
         expect(coordinates).toBeDefined();
     });
+
+    it('should return zeroed fallback when getBoundingClientRect throws', () => {
+        const badEl = {
+            getBoundingClientRect: () => {
+                throw new Error('layout error');
+            },
+        };
+        const coords = getNodeCoordinates(badEl, {});
+        expect(coords).toEqual({
+            top: 0,
+            left: 0,
+            width: 0,
+            height: 0,
+            actualPos: { top: 0, left: 0, width: 0, height: 0 },
+        });
+    });
 });

@@ -143,4 +143,15 @@ describe('checkBrowser', () => {
         // We can't directly test that sendMessage is not called if chrome is undefined,
         // but we can ensure no error is thrown.
     });
+
+    it('should return safe fallback when detect throws', () => {
+        mockDetect.mockImplementationOnce(() => {
+            throw new Error('detect failed');
+        });
+        expect(checkBrowser()).toEqual({
+            enableUDAPlugin: false,
+            udaBrowserVar: undefined,
+            udaIdentifiedBrowser: null,
+        });
+    });
 });

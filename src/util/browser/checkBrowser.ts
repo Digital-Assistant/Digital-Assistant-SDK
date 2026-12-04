@@ -9,32 +9,41 @@ declare const chrome: any;
  * @returns {{enableUDAPlugin: boolean, udaBrowserVar: any, udaIdentifiedBrowser: (false | BrowserInfo | BotInfo)}}
  */
 export const checkBrowser = () => {
-    const udaIdentifiedBrowser = detect();
+    try {
+        const udaIdentifiedBrowser = detect();
 
-    let enableUDAPlugin = false;
-    let udaBrowserVar: any = undefined; // Initialize to undefined
+        let enableUDAPlugin = false;
+        let udaBrowserVar: any = undefined; // Initialize to undefined
 
-    switch (udaIdentifiedBrowser && udaIdentifiedBrowser.name) {
-        case 'edge-chromium':
-        case 'edge':
-        case 'edge-ios':
-        case 'chrome':
-        case 'opera': // Added 'opera' here
-            enableUDAPlugin = true;
-            udaBrowserVar = chrome;
-            break;
-        default:
-            // If udaIdentifiedBrowser is null, udaBrowserVar remains undefined.
-            // If it's an unknown browser object, assign it.
-            if (udaIdentifiedBrowser !== null) {
-                udaBrowserVar = udaIdentifiedBrowser;
-            }
-            break;
+        switch (udaIdentifiedBrowser && udaIdentifiedBrowser.name) {
+            case 'edge-chromium':
+            case 'edge':
+            case 'edge-ios':
+            case 'chrome':
+            case 'opera': // Added 'opera' here
+                enableUDAPlugin = true;
+                udaBrowserVar =
+                    typeof chrome !== 'undefined' ? chrome : undefined;
+                break;
+            default:
+                // If udaIdentifiedBrowser is null, udaBrowserVar remains undefined.
+                // If it's an unknown browser object, assign it.
+                if (udaIdentifiedBrowser !== null) {
+                    udaBrowserVar = udaIdentifiedBrowser;
+                }
+                break;
+        }
+
+        return {
+            enableUDAPlugin: enableUDAPlugin,
+            udaBrowserVar: udaBrowserVar,
+            udaIdentifiedBrowser: udaIdentifiedBrowser,
+        };
+    } catch {
+        return {
+            enableUDAPlugin: false,
+            udaBrowserVar: undefined,
+            udaIdentifiedBrowser: null,
+        };
     }
-
-    return {
-        enableUDAPlugin: enableUDAPlugin,
-        udaBrowserVar: udaBrowserVar,
-        udaIdentifiedBrowser: udaIdentifiedBrowser,
-    };
 };
