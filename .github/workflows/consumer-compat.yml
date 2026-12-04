@@ -1,0 +1,97 @@
+name: Consumer Compatibility
+
+on:
+  pull_request:
+    branches: ['main']
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  consumer-compat:
+    name: Client Compatibility (Digital_Assistant_Client)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: sdk
+          persist-credentials: false
+
+      - name: Checkout Client (dev)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Digital-Assistant/Digital_Assistant_Client
+          ref: dev
+          path: client
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: npm ci
+
+      - name: Generate SDK production environment
+        working-directory: sdk
+        env:
+          BUILD_ENV: production
+          baseProdURL: ${{ vars.BASE_PROD_URL }}
+          baseTestURL: ${{ vars.BASE_TEST_URL }}
+          tokenProdUrl: ${{ vars.TOKEN_PROD_URL }}
+          tokenTestUrl: ${{ vars.TOKEN_TEST_URL }}
+          llmProdUrl: ${{ vars.LLM_PROD_URL }}
+          llmTestUrl: ${{ vars.LLM_TEST_URL }}
+          keycloakProdUrl: ${{ vars.KEYCLOAK_PROD_URL }}
+          keycloakTestUrl: ${{ vars.KEYCLOAK_TEST_URL }}
+          profanityUrl: ${{ vars.PROFANITY_URL }}
+          profanityRegion: ${{ vars.PROFANITY_REGION }}
+          googleTranslateUrl: ${{ vars.GOOGLE_TRANSLATE_URL }}
+          googleAnalyticsMeasurementId: ${{ vars.GOOGLE_ANALYTICS_MEASUREMENT_ID }}
+          enableGoogleAnalytics: ${{ vars.ENABLE_GOOGLE_ANALYTICS }}
+        run: npm run env:generate
+
+      - name: Build and pack SDK
+        id: pack
+        working-directory: sdk
+        run: |
+          set -euo pipefail
+          npm run clean
+          npm run build:prod
+          mkdir -p "$RUNNER_TEMP/pack"
+          tarball="$(npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP/pack" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8"))[0].filename)')"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - name: Check SDK tarball
+        working-directory: sdk
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: scripts/ci/pack-check.sh --env=production --allow-empty-urls "$RUNNER_TEMP/pack/$TARBALL"
+
+      - name: Install Client dependencies and local SDK tarball
+        working-directory: client
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm install --no-save "$RUNNER_TEMP/pack/$TARBALL"
+
+      - name: Verify Client typecheck, tests, and production build
+        working-directory: client
+        run: |
+          set -euo pipefail
+          npx tsc --noEmit
+          npm test
+          npm run build:prod
