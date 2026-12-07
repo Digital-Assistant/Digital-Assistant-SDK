@@ -506,4 +506,56 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
             }
         },
     );
+
+    await t.test(
+        '5. Sends the search to llmUrl when enableAISearch is true',
+        async () => {
+            fixture.resetRequests();
+            // A second fixture server stands in for the external LLM search endpoint.
+            const llmFixture = await startFixtureServer();
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const bases = [
+                    llmFixture.apiBaseUrl,
+                    `${llmFixture.apiBaseUrl}/`,
+                ];
+                const resultCounts = await page.evaluate(async (llmUrls) => {
+                    const sdk = window.__sdk;
+                    const counts = [];
+                    for (const llmUrl of llmUrls) {
+                        sdk.AppConfig({ enableAISearch: true, llmUrl });
+                        const results = await sdk.fetchSearchResults({
+                            keyword: 'Submit my order',
+                            domain: window.location.host,
+                            page: 0,
+                        });
+                        counts.push(results.length);
+                    }
+                    return counts;
+                }, bases);
+
+                assert.deepEqual(resultCounts, [1, 1]);
+                const aiGets = llmFixture.requests.filter(
+                    (r) => r.method === 'GET',
+                );
+                assert.deepEqual(
+                    aiGets.map((r) => r.path),
+                    ['/api/search/all', '/api/search/all'],
+                );
+                assert.equal(aiGets[0].query.query, 'Submit my order');
+                assert.equal(
+                    fixture.requests.filter((r) =>
+                        r.path.startsWith('/api/search/'),
+                    ).length,
+                    0,
+                );
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+                await llmFixture.close();
+            }
+        },
+    );
 });

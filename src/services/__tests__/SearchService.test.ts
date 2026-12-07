@@ -162,6 +162,8 @@ describe('fetchSearchResults', () => {
     });
 
     describe('enableAISearch routing', () => {
+        const LLM_URL = 'https://llm.example.com';
+
         const setGlobalConfig = (overrides: object) => {
             (global as any).UDAGlobalConfig = {
                 enableAISearch: false,
@@ -175,7 +177,7 @@ describe('fetchSearchResults', () => {
         });
 
         it('should use AISearch endpoint when enableAISearch is true and no additionalParams', async () => {
-            setGlobalConfig({ enableAISearch: true });
+            setGlobalConfig({ enableAISearch: true, llmUrl: LLM_URL });
             (apiClient.get as jest.Mock).mockResolvedValue({
                 data: ['ai-result'],
             });
@@ -189,7 +191,7 @@ describe('fetchSearchResults', () => {
         });
 
         it('should use AISearchWithPermissions endpoint when enableAISearch is true and additionalParams present', async () => {
-            setGlobalConfig({ enableAISearch: true });
+            setGlobalConfig({ enableAISearch: true, llmUrl: LLM_URL });
             (apiClient.get as jest.Mock).mockResolvedValue({
                 data: ['ai-result'],
             });
@@ -228,6 +230,107 @@ describe('fetchSearchResults', () => {
                 `https://llm.test.example.com/${ENDPOINT.AISearch}?page=1`,
             );
             process.env = originalEnv;
+        });
+
+        it.each([
+            ['without a trailing slash', LLM_URL],
+            ['with a trailing slash', `${LLM_URL}/`],
+            ['with repeated trailing slashes', `${LLM_URL}//`],
+        ])(
+            'should join llmUrl %s and the AI path with exactly one slash',
+            async (_label, llmUrl) => {
+                setGlobalConfig({ enableAISearch: true, llmUrl });
+                (apiClient.get as jest.Mock).mockResolvedValue({ data: [] });
+
+                await fetchSearchResults({ page: 1 });
+
+                expect(apiClient.get).toHaveBeenCalledWith(
+                    `${LLM_URL}/${ENDPOINT.AISearch}?page=1`,
+                );
+            },
+        );
+
+        describe('with an empty LLM address', () => {
+            const originalEnv = process.env;
+            let warnSpy: jest.SpyInstance;
+
+            beforeEach(() => {
+                process.env = {
+                    ...originalEnv,
+                    llmProdUrl: '',
+                    llmTestUrl: '',
+                };
+                warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+                (apiClient.get as jest.Mock).mockResolvedValue({
+                    data: ['result'],
+                });
+                setGlobalConfig({ enableAISearch: true, llmUrl: '' });
+            });
+
+            afterEach(() => {
+                process.env = originalEnv;
+                warnSpy.mockRestore();
+            });
+
+            it('should use the standard Search endpoint on the API base', async () => {
+                await fetchSearchResults({ page: 1 });
+
+                expect(apiClient.get).toHaveBeenCalledWith(
+                    `${ENDPOINT.Search}?page=1`,
+                );
+            });
+
+            it('should keep the permission filter when additionalParams is present', async () => {
+                await fetchSearchResults({
+                    page: 1,
+                    additionalParams: { role: 'admin' },
+                });
+
+                expect(apiClient.get).toHaveBeenCalledWith(
+                    `${ENDPOINT.SearchWithPermissions}?page=1`,
+                );
+                expect(ENDPOINT.SearchWithPermissions).toMatch(
+                    /^\/search\/withPermissions\?/,
+                );
+            });
+
+            it('should keep the permission filter for permissions from the global config', async () => {
+                setGlobalConfig({
+                    enableAISearch: true,
+                    enablePermissions: true,
+                    permissions: { role: 'admin' },
+                });
+
+                await fetchSearchResults({ page: 1 });
+
+                expect(apiClient.get).toHaveBeenCalledWith(
+                    `${ENDPOINT.SearchWithPermissions}?page=1`,
+                );
+            });
+
+            it('should warn only once for several searches', async () => {
+                let freshFetch = fetchSearchResults;
+                let freshGet = apiClient.get as jest.Mock;
+                jest.isolateModules(() => {
+                    freshFetch =
+                        jest.requireActual<typeof import('../SearchService')>(
+                            '../SearchService',
+                        ).fetchSearchResults;
+                    freshGet = jest.requireMock<typeof import('../apiClient')>(
+                        '../apiClient',
+                    ).apiClient.get as jest.Mock;
+                });
+                freshGet.mockResolvedValue({ data: [] });
+
+                await freshFetch({ page: 1 });
+                await freshFetch({ page: 2 });
+
+                expect(freshGet).toHaveBeenCalledTimes(2);
+                expect(warnSpy).toHaveBeenCalledTimes(1);
+                expect(warnSpy).toHaveBeenCalledWith(
+                    expect.stringContaining('no llmUrl is set'),
+                );
+            });
         });
 
         it('should use standard Search endpoint when enableAISearch is false and no additionalParams', async () => {
