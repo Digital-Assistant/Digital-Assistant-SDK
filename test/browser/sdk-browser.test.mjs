@@ -558,4 +558,93 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
             }
         },
     );
+
+    await t.test(
+        '6. Playback fills inputs from matchedRecording.inputValues',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const played = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableAISearch: true });
+
+                    for (const id of ['nickname-input', 'city-input']) {
+                        const input = document.createElement('input');
+                        input.id = id;
+                        document
+                            .getElementById('fixture-form')
+                            .appendChild(input);
+                    }
+
+                    window.__clicked = [];
+                    document.addEventListener('click', (event) => {
+                        window.__clicked.push(event.target.id);
+                    });
+
+                    const steps = [
+                        ['nickname-input', 'nickname', 'Tom & Jerry', 'True'],
+                        ['email-input', 'email', 'obrien@example.com', 'True'],
+                        ['city-input', 'city', 'Pune', 'False'],
+                        ['role-select', 'role', 'editor', 'True'],
+                    ];
+                    const selectedRecordingDetails = {
+                        matchedRecording: {
+                            inputValues: steps.map(
+                                ([, Input, InputValue, found]) => ({
+                                    Input,
+                                    InputValue,
+                                    found,
+                                }),
+                            ),
+                        },
+                    };
+
+                    const matched = [];
+                    for (const [id, inputType] of steps) {
+                        const element = document.getElementById(id);
+                        const objectdata = JSON.stringify({
+                            meta: { inputType },
+                            node: {
+                                nodeName: element.nodeName,
+                                offset: sdk.getAbsoluteOffsets(element),
+                            },
+                        });
+                        matched.push(
+                            await sdk.matchNode({
+                                node: { objectdata },
+                                selectedRecordingDetails,
+                            }),
+                        );
+                    }
+
+                    return {
+                        matched,
+                        values: steps.map(
+                            ([id]) => document.getElementById(id).value,
+                        ),
+                    };
+                });
+
+                assert.deepEqual(played.matched, [true, true, true, true]);
+                assert.deepEqual(played.values, [
+                    'Tom & Jerry',
+                    'obrien@example.com',
+                    '',
+                    'editor',
+                ]);
+
+                // Only the <select> advances by itself; text inputs wait for Next.
+                await page.waitForFunction(() =>
+                    window.__clicked.includes('role-select'),
+                );
+                const clicked = await page.evaluate(() => window.__clicked);
+                assert.deepEqual(clicked, ['role-select']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
 });

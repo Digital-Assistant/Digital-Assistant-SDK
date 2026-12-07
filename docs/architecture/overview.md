@@ -66,6 +66,9 @@ search to the external LLM search endpoint at `llmUrl` (page key, else the TEST 
 address and path with one `/`. With no address, it warns once and uses the standard search on the backend API, with
 the permission filter kept. [`USAGE.md`](../../USAGE.md#ai-search) has the host-page rules.
 
+During playback, `util/playback/matchLLMInputToNode` fills recorded fields with the values that the search returned.
+It skips a value that is not marked as found, so normal playback handles that step.
+
 ## Repository notes
 
 | Path | Note | Tag |

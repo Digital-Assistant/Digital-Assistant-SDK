@@ -10,6 +10,8 @@ import { invokeNextNode } from './invokeNextNode';
 import { UDAConsoleLogger } from '../error';
 import { translate } from '../translate';
 
+const TEXT_INPUT_TYPES = ['text', 'email', 'tel', 'number', 'search', 'url'];
+
 /**
  * Matches LLM input to a DOM node and performs the appropriate action.
  *
@@ -61,7 +63,9 @@ export const matchLLMInputToNode = (
             return false;
         }
 
-        if (llmInput && !llmInput.InputValue) {
+        // `found` arrives as the string 'True' (any case) or as a boolean
+        const found = String(llmInput.found).toLowerCase() === 'true';
+        if (!found || !llmInput.InputValue) {
             // UDAErrorLogger.error('LLM input value not provided');
             return false;
         }
@@ -85,11 +89,10 @@ export const matchLLMInputToNode = (
         });
 
         // Helper function to handle input elements based on their type
-        const handleInputType = (type: string, action: () => void) => {
-            if (
-                node.hasAttribute('type') &&
-                node.getAttribute('type').toLowerCase() === type
-            ) {
+        const handleInputType = (types: string[], action: () => void) => {
+            // An input without a type attribute is a text input
+            const inputType = node.getAttribute('type') ?? 'text';
+            if (types.includes(inputType.toLowerCase())) {
                 action();
             }
         };
@@ -97,7 +100,7 @@ export const matchLLMInputToNode = (
         // Process the node based on its type and perform actions
         switch (node.nodeName.toLowerCase()) {
             case 'input':
-                handleInputType('text', () => {
+                handleInputType(TEXT_INPUT_TYPES, () => {
                     addToolTip(
                         node,
                         node,
@@ -110,7 +113,7 @@ export const matchLLMInputToNode = (
                     setInputValue(node, llmInput.InputValue);
                     performedAction = true;
                 });
-                handleInputType('date', () => {
+                handleInputType(['date'], () => {
                     addToolTip(
                         node,
                         node,
@@ -123,7 +126,7 @@ export const matchLLMInputToNode = (
                     setInputValue(node, llmInput.InputValue);
                     performedAction = true;
                 });
-                handleInputType('checkbox', () => {
+                handleInputType(['checkbox'], () => {
                     addToolTip(
                         node,
                         node.parentNode,
@@ -143,7 +146,7 @@ export const matchLLMInputToNode = (
                         }
                     });
                 });
-                handleInputType('radio', () => {
+                handleInputType(['radio'], () => {
                     addToolTip(
                         node,
                         node.parentNode,

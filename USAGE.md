@@ -67,6 +67,10 @@ UDAPluginSDK({ enableAISearch: true, llmUrl: 'https://<llm-host>' });
 - **What is sent.** The search text and the request's parameters go to the external LLM search
   endpoint, with the same headers as backend calls, including the bearer token. Set `llmUrl` only
   to a server you trust with them.
+- **Filling fields.** During playback, the SDK fills a recorded field from the search result only when
+  the endpoint marks its value as found and the value is not empty. Otherwise normal playback applies.
+  Inputs with no `type`, or `text`, `email`, `tel`, `number`, `search` or `url`, are filled and wait
+  for the user to click Next. A `<select>` with a matching option advances by itself.
 
 ### Precedence
 
