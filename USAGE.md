@@ -28,7 +28,8 @@ fires a `UDAConfigUpdated` event on `window`.
 | `environment` | `'TEST' \| 'PROD'` | `'PROD'` | Selects the build-default URLs. Case-insensitive; any other value logs a warning and uses `PROD` |
 | `apiBaseUrl` | string | `''` | Backend API base URL, including `/api` |
 | `tokenUrl` | string | `''` | Token service base URL (token requests and remote error logging), with a trailing slash |
-| `llmUrl` | string | `''` | LLM search base URL (used when `enableAISearch` is on), with a trailing slash |
+| `llmUrl` | string | `''` | Base URL of the external LLM search endpoint (used when `enableAISearch` is on), with or without a trailing slash |
+| `enableAISearch` | boolean | `false` | Send searches to the external LLM search endpoint; see [AI search](#ai-search) |
 | `keycloakUrl` | string | `''` | Keycloak server base URL |
 | `realm` | string | none (required) | Keycloak realm of the customer. Always sent to the backend as the `UDAN-Realm` header. There is no default realm |
 | `clientId` | string | none (required) | Keycloak client ID of the customer |
@@ -47,6 +48,25 @@ is deployed. The browser must also be allowed to send the `udan-realm` header (b
 
 Feature flags (`enableRecording`, `enableOverlay`, `enableAISearch`, `udaDivId`, ...) are
 listed in `CustomConfig` (`src/config/CustomConfig.ts`).
+
+### AI search
+
+AI search is off by default. Turn it on per page:
+
+```js
+UDAPluginSDK({ enableAISearch: true, llmUrl: 'https://<llm-host>' });
+```
+
+- **Address.** `llmUrl` wins. Without it, the build default for the current `environment` applies
+  (`llmProdUrl` or `llmTestUrl`, set when the SDK is built).
+- **Slashes.** The SDK joins the address and the search path with exactly one `/`, so a trailing
+  slash on the address is optional.
+- **No address.** If AI search is on and both are empty, the SDK logs one console warning per page
+  load. It then uses the standard search on the backend API base URL: `search/all`, or
+  `search/withPermissions` when the search has `additionalParams`, so the permission filter stays.
+- **What is sent.** The search text and the request's parameters go to the external LLM search
+  endpoint, with the same headers as backend calls, including the bearer token. Set `llmUrl` only
+  to a server you trust with them.
 
 ### Precedence
 
@@ -88,7 +108,7 @@ A page that passes nothing uses the PROD defaults.
                         // Optional overrides; leave out to use the build defaults
                         // apiBaseUrl: 'https://<backend-host>/api',
                         // tokenUrl: 'https://<token-host>/',
-                        // llmUrl: 'https://<llm-host>/',
+                        // llmUrl: 'https://<llm-host>/', // used only with enableAISearch: true
                         // keycloakUrl: 'https://<keycloak-host>/',
                         realm: '<realm-name>',
                         clientId: '<client-id>',
