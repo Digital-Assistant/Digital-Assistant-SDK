@@ -27,6 +27,19 @@ export interface RecordRequest {
     usersessionid?: string;
 }
 
+let warnedMissingLlmUrl = false;
+
+const warnMissingLlmUrl = (): void => {
+    if (warnedMissingLlmUrl) return;
+    warnedMissingLlmUrl = true;
+    console.warn(
+        'UDA: enableAISearch is on but no llmUrl is set; using standard search.',
+    );
+};
+
+const joinUrl = (base: string, path: string): string =>
+    base.replace(/\/+$/, '') + '/' + path.replace(/^\/+/, '');
+
 /**
  * Fetches search results from the backend with error handling
  * @param request - Search request parameters
@@ -72,27 +85,31 @@ export const fetchSearchResults = async (
             }
         }
 
-        // Determine which endpoint to use based on enableAISearch flag and additionalParams
+        // AI search needs an address; without one, use the standard endpoints
+        const llmUrl = globalConfig?.enableAISearch ? resolveLlmUrl() : '';
+        if (globalConfig?.enableAISearch && !llmUrl) {
+            warnMissingLlmUrl();
+        }
+
+        const withPermissions = request.additionalParams != null;
         let endpoint: string;
-        if (request.additionalParams != null) {
-            if (globalConfig?.enableAISearch) {
-                endpoint =
-                    resolveLlmUrl() +
-                    processUrlArgs(ENDPOINT.AISearchWithPermissions, request);
-            } else {
-                endpoint = processUrlArgs(
-                    ENDPOINT.SearchWithPermissions,
+        if (llmUrl) {
+            endpoint = joinUrl(
+                llmUrl,
+                processUrlArgs(
+                    withPermissions
+                        ? ENDPOINT.AISearchWithPermissions
+                        : ENDPOINT.AISearch,
                     request,
-                );
-            }
+                ),
+            );
         } else {
-            if (globalConfig?.enableAISearch) {
-                endpoint =
-                    resolveLlmUrl() +
-                    processUrlArgs(ENDPOINT.AISearch, request);
-            } else {
-                endpoint = processUrlArgs(ENDPOINT.Search, request);
-            }
+            endpoint = processUrlArgs(
+                withPermissions
+                    ? ENDPOINT.SearchWithPermissions
+                    : ENDPOINT.Search,
+                request,
+            );
         }
 
         // Make API request using centralized apiClient

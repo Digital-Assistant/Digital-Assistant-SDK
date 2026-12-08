@@ -506,4 +506,145 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
             }
         },
     );
+
+    await t.test(
+        '5. Sends the search to llmUrl when enableAISearch is true',
+        async () => {
+            fixture.resetRequests();
+            // A second fixture server stands in for the external LLM search endpoint.
+            const llmFixture = await startFixtureServer();
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const bases = [
+                    llmFixture.apiBaseUrl,
+                    `${llmFixture.apiBaseUrl}/`,
+                ];
+                const resultCounts = await page.evaluate(async (llmUrls) => {
+                    const sdk = window.__sdk;
+                    const counts = [];
+                    for (const llmUrl of llmUrls) {
+                        sdk.AppConfig({ enableAISearch: true, llmUrl });
+                        const results = await sdk.fetchSearchResults({
+                            keyword: 'Submit my order',
+                            domain: window.location.host,
+                            page: 0,
+                        });
+                        counts.push(results.length);
+                    }
+                    return counts;
+                }, bases);
+
+                assert.deepEqual(resultCounts, [1, 1]);
+                const aiGets = llmFixture.requests.filter(
+                    (r) => r.method === 'GET',
+                );
+                assert.deepEqual(
+                    aiGets.map((r) => r.path),
+                    ['/api/search/all', '/api/search/all'],
+                );
+                assert.equal(aiGets[0].query.query, 'Submit my order');
+                assert.equal(
+                    fixture.requests.filter((r) =>
+                        r.path.startsWith('/api/search/'),
+                    ).length,
+                    0,
+                );
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+                await llmFixture.close();
+            }
+        },
+    );
+
+    await t.test(
+        '6. Playback fills inputs from matchedRecording.inputValues',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const played = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableAISearch: true });
+
+                    for (const id of ['nickname-input', 'city-input']) {
+                        const input = document.createElement('input');
+                        input.id = id;
+                        document
+                            .getElementById('fixture-form')
+                            .appendChild(input);
+                    }
+
+                    window.__clicked = [];
+                    document.addEventListener('click', (event) => {
+                        window.__clicked.push(event.target.id);
+                    });
+
+                    const steps = [
+                        ['nickname-input', 'nickname', 'Tom & Jerry', 'True'],
+                        ['email-input', 'email', 'obrien@example.com', 'True'],
+                        ['city-input', 'city', 'Pune', 'False'],
+                        ['role-select', 'role', 'editor', 'True'],
+                    ];
+                    const selectedRecordingDetails = {
+                        matchedRecording: {
+                            inputValues: steps.map(
+                                ([, Input, InputValue, found]) => ({
+                                    Input,
+                                    InputValue,
+                                    found,
+                                }),
+                            ),
+                        },
+                    };
+
+                    const matched = [];
+                    for (const [id, inputType] of steps) {
+                        const element = document.getElementById(id);
+                        const objectdata = JSON.stringify({
+                            meta: { inputType },
+                            node: {
+                                nodeName: element.nodeName,
+                                offset: sdk.getAbsoluteOffsets(element),
+                            },
+                        });
+                        matched.push(
+                            await sdk.matchNode({
+                                node: { objectdata },
+                                selectedRecordingDetails,
+                            }),
+                        );
+                    }
+
+                    return {
+                        matched,
+                        values: steps.map(
+                            ([id]) => document.getElementById(id).value,
+                        ),
+                    };
+                });
+
+                assert.deepEqual(played.matched, [true, true, true, true]);
+                assert.deepEqual(played.values, [
+                    'Tom & Jerry',
+                    'obrien@example.com',
+                    '',
+                    'editor',
+                ]);
+
+                // Only the <select> advances by itself; text inputs wait for Next.
+                await page.waitForFunction(() =>
+                    window.__clicked.includes('role-select'),
+                );
+                const clicked = await page.evaluate(() => window.__clicked);
+                assert.deepEqual(clicked, ['role-select']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
 });

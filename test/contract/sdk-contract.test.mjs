@@ -742,4 +742,58 @@ test('SDK ↔ Server OpenAPI contract suite', async (t) => {
             }
         },
     );
+
+    await t.test(
+        '4. Sends the search to llmUrl when enableAISearch is true',
+        async () => {
+            const apiServer = await startContractServer(spec);
+            // Stands in for the external LLM search endpoint. Its base path ends
+            // in /api, so the AI search path matches the spec's /api/search/all.
+            const llmServer = await startContractServer(spec);
+            const { enableAISearch, llmUrl } = sdk.AppConfig({});
+            try {
+                sdk.apiClient.updateBaseURL(apiServer.apiBaseUrl);
+                sdk.apiClient.getAxiosInstance().defaults.proxy = false;
+                sdk.setAuthToken({
+                    token: 'contract-jwt-token',
+                    expiresAt: Date.now() + 60_000,
+                });
+
+                const bases = [
+                    llmServer.apiBaseUrl,
+                    `${llmServer.apiBaseUrl}/`,
+                ];
+                for (const base of bases) {
+                    sdk.AppConfig({ enableAISearch: true, llmUrl: base });
+                    const results = await sdk.fetchSearchResults({
+                        keyword: 'create a new order',
+                        domain: 'example.com',
+                        page: 0,
+                    });
+                    assert.equal(results.length, 1);
+                }
+
+                assert.deepEqual(
+                    llmServer.recordedCalls.map((call) => call.pathname),
+                    ['/api/search/all', '/api/search/all'],
+                );
+                assert.equal(
+                    llmServer.recordedCalls[0].query.query,
+                    'create a new order',
+                );
+                assert.equal(
+                    apiServer.recordedCalls.filter((call) =>
+                        call.pathname.startsWith('/api/search/'),
+                    ).length,
+                    0,
+                );
+            } finally {
+                sdk.AppConfig({ enableAISearch, llmUrl });
+                sdk.apiClient.updateBaseURL('');
+                sdk.clearAuthToken();
+                await apiServer.close();
+                await llmServer.close();
+            }
+        },
+    );
 });
