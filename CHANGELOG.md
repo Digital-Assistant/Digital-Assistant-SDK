@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/Digital-Assistant/Digital-Assistant-SDK/compare/v0.14.0...v0.14.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **search:** route AI search safely and fill text-like inputs on playback ([#266](https://github.com/Digital-Assistant/Digital-Assistant-SDK/issues/266)) ([ce32479](https://github.com/Digital-Assistant/Digital-Assistant-SDK/commit/ce3247938669d668b5c7d423e544140e04a1b08f))
+
 ## [0.14.0](https://github.com/Digital-Assistant/Digital-Assistant-SDK/compare/v0.13.0...v0.14.0) (2026-12-04)
 
 
