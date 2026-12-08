@@ -34,7 +34,7 @@ Run from repo root.
 - `npm test` — Jest (jsdom)
 - `npm run test:watch` — Jest watch mode
 - `npm run test:coverage` — Jest with coverage (text, lcov, json, html); fails below the coverage floor (80% lines)
-- `npm run lint` — ESLint over `src/`, `test/` and `scripts/` (`.ts`, `.js`, `.mjs`); fails above 686 warnings (`--max-warnings`)
+- `npm run lint` — ESLint over `src/`, `test/` and `scripts/` (`.ts`, `.js`, `.mjs`); fails above 679 warnings (`--max-warnings`)
 - `npm run lint:workflows` — actionlint and zizmor (offline) over `.github/`; needs both binaries (versions in `ci.yml` `env`)
 - `npm run format` — Prettier write over the whole tree, minus `.prettierignore` (Markdown and tool-written files)
 - `npm run format:check` — Prettier check (verify only, no writes), then `npm run lint`
@@ -172,6 +172,7 @@ fix what the hook reports.
 - `build:qa` is an environment build target only; there is no `qa` branch.
 - Source-branch rules are enforced by `.github/workflows/enforce-dev-base.yml` (`Check source branch`).
 - `main` and `dev` are protected by repository rulesets — changes arrive only via PR (no direct pushes, no force-push, no deletion).
+- An agent may commit, push its branch, open a pull request, and merge a pull request (`gh pr merge`) only after taking explicit permission from the owner (and confirming `CI Gate` is green and the branch is up to date); never push directly to `dev` or `main`, tag, or publish a release without explicit owner approval.
 - A move to trunk-based development is planned (see `RELEASE_PROCESS.md` → Future Plans).
 
 **Gate status** (all gates are blocking in CI). `ci.yml` runs on Ubuntu and ends in a single `CI Gate` job — the required status check in the rulesets. Docs-only changes (`*.md`, `artefacts/**`, `LICENSE`, `CHANGELOG.md`) skip `verify`; the audit runs only when `package.json`/lockfile change (and on pushes to `main` and weekly). macOS/Windows run weekly and non-blocking via `cross-os.yml`.
@@ -192,8 +193,8 @@ fix what the hook reports.
 **Quality baseline (no new violations):** today's debt is counted in
 `docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json`. The ESLint config
 downgrades `no-explicit-any`, `no-unused-vars`, `ban-ts-comment`, `ban-types`,
-`no-var-requires`, `no-var` and `prefer-const` to warnings: 686 of them, capped by
-`--max-warnings 686` in `lint`, which `format:check` runs. The coverage floor is 80% line
+`no-var-requires`, `no-var` and `prefer-const` to warnings: 679 of them, capped by
+`--max-warnings 679` in `lint`, which `format:check` runs. The coverage floor is 80% line
 coverage (`coverageThreshold` in `jest.config.ts`), enforced by `test:coverage` in `check` and
 CI. A baseline only goes down and a coverage floor only goes up; raising either needs the
 owner. When you fix warnings or raise coverage, lower the budget or raise the floor in the

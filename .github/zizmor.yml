@@ -5,3 +5,9 @@ rules:
       # triggers workflows. Moving it into a protected environment is an owner decision
       # (GitHub settings); see RELEASE_PROCESS.md. Only the npm publish job uses `production`.
       - release-and-sync.yml
+  adhoc-packages:
+    ignore:
+      # browser-tests installs pinned playwright-core@1.63.0 with --no-save so it is not added
+      # to the published SDK package-lock.json; consumer-compat installs the locally packed SDK tarball.
+      - ci.yml
+      - consumer-compat.yml

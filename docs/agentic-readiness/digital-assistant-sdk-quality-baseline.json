@@ -5,9 +5,9 @@
     {
       "tool": "eslint",
       "what": "warnings over src/, test/ and scripts/ (errors: 0)",
-      "count": 686,
+      "count": 679,
       "command": "npm run lint",
-      "guard": "--max-warnings 686 in the lint script; format:check runs lint"
+      "guard": "--max-warnings 679 in the lint script; format:check runs lint"
     },
     {
       "tool": "prettier",

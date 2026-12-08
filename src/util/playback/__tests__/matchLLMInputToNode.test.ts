@@ -48,7 +48,7 @@ describe('matchLLMInputToNode', () => {
     it('should return false when llmInput has no InputValue', () => {
         const node = document.createElement('input');
         const details = makeRecordingDetails([
-            { Input: 'firstName', InputValue: '' },
+            { Input: 'firstName', InputValue: '', found: 'True' },
         ]);
         const result = matchLLMInputToNode(
             node,
@@ -63,7 +63,7 @@ describe('matchLLMInputToNode', () => {
         const node = document.createElement('input');
         node.setAttribute('type', 'text');
         const details = makeRecordingDetails([
-            { Input: 'firstName', InputValue: 'John' },
+            { Input: 'firstName', InputValue: 'John', found: 'True' },
         ]);
         const result = matchLLMInputToNode(
             node,
@@ -73,14 +73,83 @@ describe('matchLLMInputToNode', () => {
         );
         expect(addToolTip).toHaveBeenCalled();
         expect(setInputValue).toHaveBeenCalledWith(node, 'John');
+        expect(invokeNextNode).not.toHaveBeenCalled();
         expect(result).toBe(true);
     });
+
+    it.each([null, 'email', 'tel', 'number', 'search', 'url', 'EMAIL'])(
+        'should fill an input of type %s and wait for Next',
+        (type) => {
+            const node = document.createElement('input');
+            if (type) node.setAttribute('type', type);
+            const details = makeRecordingDetails([
+                { Input: 'field', InputValue: '42', found: 'True' },
+            ]);
+            const result = matchLLMInputToNode(
+                node,
+                makeSelectedNode('field'),
+                details,
+                0,
+            );
+            expect(addToolTip).toHaveBeenCalled();
+            expect(setInputValue).toHaveBeenCalledWith(node, '42');
+            expect(invokeNextNode).not.toHaveBeenCalled();
+            expect(result).toBe(true);
+        },
+    );
+
+    it.each([true, 'true', 'TRUE'])(
+        'should fill the field when found is %p',
+        (found) => {
+            const node = document.createElement('input');
+            const details = makeRecordingDetails([
+                { Input: 'field', InputValue: 'value', found },
+            ]);
+            const result = matchLLMInputToNode(
+                node,
+                makeSelectedNode('field'),
+                details,
+                0,
+            );
+            expect(setInputValue).toHaveBeenCalledWith(node, 'value');
+            expect(result).toBe(true);
+        },
+    );
+
+    it.each(['False', false, undefined])(
+        'should do nothing when found is %p, even with a value',
+        (found) => {
+            document.body.innerHTML = `<select><option value="opt1">1</option><option value="opt2">2</option></select><input />`;
+            const select = document.querySelector(
+                'select',
+            ) as HTMLSelectElement;
+            const input = document.querySelector('input') as HTMLInputElement;
+            const details = makeRecordingDetails([
+                { Input: 'field', InputValue: 'opt2', found },
+            ]);
+
+            for (const node of [input, select]) {
+                const result = matchLLMInputToNode(
+                    node,
+                    makeSelectedNode('field'),
+                    details,
+                    0,
+                );
+                expect(result).toBe(false);
+            }
+
+            expect(select.value).toBe('opt1');
+            expect(addToolTip).not.toHaveBeenCalled();
+            expect(setInputValue).not.toHaveBeenCalled();
+            expect(invokeNextNode).not.toHaveBeenCalled();
+        },
+    );
 
     it('should handle date input: call addToolTip and setInputValue', () => {
         const node = document.createElement('input');
         node.setAttribute('type', 'date');
         const details = makeRecordingDetails([
-            { Input: 'dob', InputValue: '2000-01-01' },
+            { Input: 'dob', InputValue: '2000-01-01', found: 'True' },
         ]);
         const result = matchLLMInputToNode(
             node,
@@ -98,7 +167,7 @@ describe('matchLLMInputToNode', () => {
             'input[type="checkbox"]',
         ) as HTMLInputElement;
         const details = makeRecordingDetails([
-            { Input: 'agree', InputValue: 'yes' },
+            { Input: 'agree', InputValue: 'yes', found: 'True' },
         ]);
         const result = matchLLMInputToNode(
             node,
@@ -119,7 +188,7 @@ describe('matchLLMInputToNode', () => {
             'input[type="radio"]',
         ) as HTMLInputElement;
         const details = makeRecordingDetails([
-            { Input: 'gender', InputValue: 'male' },
+            { Input: 'gender', InputValue: 'male', found: 'True' },
         ]);
         const result = matchLLMInputToNode(
             node,
@@ -134,7 +203,7 @@ describe('matchLLMInputToNode', () => {
         document.body.innerHTML = `<select><option value="opt1">Option 1</option><option value="opt2">Option 2</option></select>`;
         const node = document.querySelector('select') as HTMLSelectElement;
         const details = makeRecordingDetails([
-            { Input: 'choice', InputValue: 'opt2' },
+            { Input: 'choice', InputValue: 'opt2', found: 'True' },
         ]);
         const result = matchLLMInputToNode(
             node,
@@ -152,7 +221,7 @@ describe('matchLLMInputToNode', () => {
         const node = document.createElement('textarea') as any;
         parent.appendChild(node);
         const details = makeRecordingDetails([
-            { Input: 'comments', InputValue: 'Hello' },
+            { Input: 'comments', InputValue: 'Hello', found: 'True' },
         ]);
         const result = matchLLMInputToNode(
             node,
@@ -174,7 +243,7 @@ describe('matchLLMInputToNode', () => {
     it('should return false when no inputType is set on meta', () => {
         const node = document.createElement('div');
         const details = makeRecordingDetails([
-            { Input: 'field', InputValue: 'value' },
+            { Input: 'field', InputValue: 'value', found: 'True' },
         ]);
         const result = matchLLMInputToNode(
             node,

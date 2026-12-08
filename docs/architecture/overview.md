@@ -61,6 +61,14 @@ sequenceDiagram
 The token order and the SSO rules are in [ADR 0003](../adr/0003-authentication.md). The URL rules are in
 [ADR 0001](../adr/0001-public-build-time-config.md).
 
+Search has one exception to the base URL step. With `enableAISearch` on (default `false`), `SearchService` sends the
+search to the external LLM search endpoint at `llmUrl` (page key, else the TEST or PROD build default). It joins
+address and path with one `/`. With no address, it warns once and uses the standard search on the backend API, with
+the permission filter kept. [`USAGE.md`](../../USAGE.md#ai-search) has the host-page rules.
+
+During playback, `util/playback/matchLLMInputToNode` fills recorded fields with the values that the search returned.
+It skips a value that is not marked as found, so normal playback handles that step.
+
 ## Repository notes
 
 | Path | Note | Tag |
