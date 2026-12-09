@@ -60,6 +60,15 @@ flowchart LR
    `main` to `dev` (created by the `back-merge` job). If this is skipped, the next release
    will result in severe Git merge conflicts on `package.json` and `CHANGELOG.md`.
 
+### Agent permissions
+
+Agents may execute the GitHub pull request steps above — opening and merging `dev -> main`,
+merging the Release PR, and merging the `main -> dev` back-merge PR — **only after receiving
+explicit permission from the owner** and confirming `CI Gate` is green and the branch is up to
+date (see `AGENTS.md` § 11). Agents never push directly to `dev` or `main`, and never tag or
+publish a release without explicit owner approval. Steps that require npm passkey/2FA (approving
+a staged publish and running `npm dist-tag add ... latest`) remain maintainer-only.
+
 ### Release Lifecycle (End to End)
 
 ```mermaid
