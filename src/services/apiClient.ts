@@ -8,6 +8,7 @@ import {
     resolveApiBaseUrl,
 } from '../config/environment';
 import { resolveHostBearer } from './hostAuthToken';
+import { getClientHeaders, isServerRequest } from './clientHeaders';
 
 /**
  * Configuration options for the API client
@@ -152,8 +153,20 @@ export class ApiClient {
                     globalConfig.realm,
                 ).trim();
 
-                // Add SDK identifier header
-                config.headers['X-SDK-Client'] = '@digital-assistant/core';
+                // Only the Server gets the client identity headers, not the
+                // third-party hosts that are also called through this client.
+                if (
+                    isServerRequest(
+                        config.url || '',
+                        config.baseURL || '',
+                        this.getBaseURL(),
+                    )
+                ) {
+                    Object.assign(
+                        config.headers,
+                        getClientHeaders(globalConfig.udanClient),
+                    );
+                }
 
                 return config;
             },

@@ -33,6 +33,7 @@ fires a `UDAConfigUpdated` event on `window`.
 | `keycloakUrl` | string | `''` | Keycloak server base URL |
 | `realm` | string | none (required) | Keycloak realm of the customer. Always sent to the backend as the `UDAN-Realm` header. There is no default realm |
 | `clientId` | string | none (required) | Keycloak client ID of the customer |
+| `udanClient` | string | `''` | Name and version of the host app, for example `my-app/1.2.0`. Sent to the backend as the `UDAN-Client` header; not sent when empty |
 | `clientSecret` | string | none (optional, deprecated) | Keycloak client secret of the customer. Sent to the token service only when set; see the note below |
 | `enableKeycloakSso` | boolean | `false` | Run the keycloak-js `check-sso` in the host page when `DigitalAssistantCore` is created (needs a Keycloak URL). Off by default; never runs when the host passed a token with `setAuthToken` |
 
@@ -48,6 +49,17 @@ is deployed. The browser must also be allowed to send the `udan-realm` header (b
 
 Feature flags (`enableRecording`, `enableOverlay`, `enableAISearch`, `udaDivId`, ...) are
 listed in `CustomConfig` (`src/config/CustomConfig.ts`).
+
+### Client identity headers
+
+Each backend request says which SDK and host app sent it:
+
+- `UDAN-SDK-Version`: the version of this SDK. It is always sent.
+- `UDAN-Client`: the value of `udanClient`. It is sent only when the host sets it.
+
+Both go only to the backend: a relative path, or a URL under the API base URL. The token, LLM search,
+profanity check, translation and Keycloak hosts do not get them. The backend CORS configuration must
+allow both headers. `X-SDK-Client` is no longer sent.
 
 ### AI search
 
@@ -65,8 +77,9 @@ UDAPluginSDK({ enableAISearch: true, llmUrl: 'https://<llm-host>' });
   load. It then uses the standard search on the backend API base URL: `search/all`, or
   `search/withPermissions` when the search has `additionalParams`, so the permission filter stays.
 - **What is sent.** The search text and the request's parameters go to the external LLM search
-  endpoint, with the same headers as backend calls, including the bearer token. Set `llmUrl` only
-  to a server you trust with them.
+  endpoint, with the `UDAN-Realm` header and the bearer token. It does not get the
+  [client identity headers](#client-identity-headers), unless `llmUrl` is under the API base URL.
+  Set `llmUrl` only to a server you trust with them.
 - **Filling fields.** During playback, the SDK fills a recorded field from the search result only when
   the endpoint marks its value as found and the value is not empty. Otherwise normal playback applies.
   Inputs with no `type`, or `text`, `email`, `tel`, `number`, `search` or `url`, are filled and wait

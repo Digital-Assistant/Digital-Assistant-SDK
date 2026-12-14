@@ -226,7 +226,7 @@ async function startContractServer(spec) {
                 '/api/sequence/update': ['id'],
                 '/api/clickevents/updateclickednode': ['id'],
                 '/api/clickevents/sequence/delete': ['id'],
-                '/api/votes/addVote': ['sequenceid'],
+                '/api/votes': ['sequenceid'],
             };
             const requiredFields = [
                 ...new Set([
@@ -469,7 +469,7 @@ test('SDK ↔ Server OpenAPI contract suite', async (t) => {
                 {
                     key: 'VoteRecord',
                     method: 'post',
-                    path: '/api/votes/addVote',
+                    path: '/api/votes',
                 },
                 {
                     key: 'fetchVoteRecord',
@@ -659,6 +659,13 @@ test('SDK ↔ Server OpenAPI contract suite', async (t) => {
                         'Bearer contract-jwt-token',
                         `Missing Bearer token on ${call.method} ${call.pathname}`,
                     );
+                    assert.equal(
+                        call.headers['udan-sdk-version'],
+                        req(path.join(ROOT_DIR, 'package.json')).version,
+                        `Wrong UDAN-SDK-Version on ${call.method} ${call.pathname}`,
+                    );
+                    assert.equal(call.headers['udan-client'], undefined);
+                    assert.equal(call.headers['x-sdk-client'], undefined);
                 }
             } finally {
                 await contractServer.close();

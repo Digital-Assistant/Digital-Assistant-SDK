@@ -26,6 +26,7 @@ export interface CustomConfigPropTypes {
     enableCustomIcon: boolean;
     customIcon: string;
     realm: string | undefined;
+    udanClient: string; // Host app name and version, sent to the Server as UDAN-Client; empty = not sent
     clientId: string | undefined;
     clientSecret: string | undefined; // Deprecated: optional; sent to the token service only when set
     enableKeycloakSso: boolean; // Run the keycloak-js check-sso in the host page when the SDK starts
@@ -61,6 +62,7 @@ export const CustomConfig: CustomConfigPropTypes = {
     enableCustomIcon: false, // Flag to enable custom icon
     customIcon: 'https://udan.nistapp.com/uda-logo.jpg', // Custom icon URL
     realm: '', // No default: set by the page or the extension (customer realm)
+    udanClient: '', // Optional: set by the host app, for example '<app-name>/<version>'
     clientId: '', // No default: set by the page or the extension
     clientSecret: '', // Deprecated and optional: set by the page or the extension; never set at build time
     enableKeycloakSso: false, // Off by default: the SDK does not touch the host page's Keycloak session unless asked

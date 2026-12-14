@@ -110,6 +110,10 @@ module.exports = (env, argv) => {
             new webpack.ProvidePlugin({
                 process: 'process/browser',
             }),
+            // The version the SDK sends as UDAN-SDK-Version
+            new webpack.DefinePlugin({
+                __UDAN_SDK_VERSION__: JSON.stringify(pkg.version),
+            }),
             // Run type checking in a separate process for faster builds
             new ForkTsCheckerWebpackPlugin({
                 typescript: { configFile: 'tsconfig.build.json' },
