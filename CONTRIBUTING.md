@@ -9,8 +9,28 @@ Thank you for helping. This page says how a change reaches `dev`. Setup and the 
 1. Branch from `dev`: `git switch -c <type>/<topic> origin/dev` (for example `fix/token-refresh`).
 2. Run `npm install` once. It installs the local hooks (lefthook); run `npx lefthook install` if a clone has none.
 3. Make the change, with tests beside the code in `src/**/__tests__/`.
-4. Run `npm run check` (format, lint, type check, tests with the coverage floor) and `npm run build`.
+4. Run `npm run check` (format, lint, type check, tests with the coverage floor), `npm run api:check`
+   and `npm run build`.
 5. Update the docs in the same change when it alters a public interface, behaviour or a decision.
+
+## Public API report and package checks
+
+[`etc/digital-assistant-sdk.api.md`](etc/digital-assistant-sdk.api.md) lists the public API of the SDK.
+[API Extractor](https://api-extractor.com/) generates it from the source; do not edit it by hand.
+
+- `npm run api:check` fails when the public API differs from the report. CI runs it.
+- `npm run api:update` rewrites the report. Run it after you change the public API, read the diff and
+  commit it with the change. A removed or changed line can break the callers of the SDK.
+
+CI also packs the built package and runs `publint` and `@arethetypeswrong/cli` on the tarball. Their
+versions are pinned in `scripts/ci/pack-tools`. To run the same checks, build, then:
+
+```sh
+npm pack --ignore-scripts
+npm run pack:check -- <tarball>.tgz
+```
+
+The package check needs access to the npm registry.
 
 ## Commits and pull requests
 
