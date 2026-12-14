@@ -12,6 +12,7 @@ import {
     resolveLlmUrl,
     resolveTokenUrl,
 } from '../../config/environment';
+import { version } from '../../../package.json';
 
 describe('ApiClient without window (background worker)', () => {
     const originalEnv = process.env;
@@ -71,5 +72,18 @@ describe('ApiClient without window (background worker)', () => {
         expect(resolveTokenUrl()).toBe('https://token.test.example.com/');
         expect(resolveLlmUrl()).toBe('https://llm.test.example.com/');
         expect(resolveKeycloakUrl()).toBe('https://auth.test.example.com/');
+    });
+
+    it('sends the client identity headers', async () => {
+        const client = new ApiClient();
+        const adapter = new MockAdapter(client.getAxiosInstance());
+        adapter.onAny().reply((cfg) => [200, { headers: cfg.headers }]);
+        AppConfig({ udanClient: 'host-app/1.2.3' });
+
+        const { headers } = (await client.get('/user/getsessionkey')).data;
+        CustomConfig.udanClient = '';
+
+        expect(headers['UDAN-SDK-Version']).toBe(version);
+        expect(headers['UDAN-Client']).toBe('host-app/1.2.3');
     });
 });

@@ -15,6 +15,7 @@ import {
     setAuthToken,
     setAuthTokenRenewer,
 } from '../hostAuthToken';
+import { version } from '../../../package.json';
 
 const AUTH = {
     realm: 'customer-realm',
@@ -184,6 +185,119 @@ describe('ApiClient', () => {
         });
     });
 
+    describe('Client identity headers', () => {
+        const sentHeaders = async (
+            target: ApiClient,
+            url: string,
+            config?: { baseURL: string },
+        ) => {
+            const adapter = echo(target);
+            const response = await target.get(url, config);
+            adapter.restore();
+            return response.data.headers;
+        };
+
+        afterEach(() => {
+            CustomConfig.udanClient = '';
+        });
+
+        it('should send the package.json version on Server requests', async () => {
+            const headers = await sentHeaders(client, '/users/1');
+
+            expect(version).toMatch(/^\d+\.\d+\.\d+/);
+            expect(headers['UDAN-SDK-Version']).toBe(version);
+        });
+
+        it('should send UDAN-Client when the host set udanClient', async () => {
+            AppConfig({ udanClient: ' host-app/1.2.3 ' });
+
+            const headers = await sentHeaders(client, '/users/1');
+
+            expect(headers['UDAN-Client']).toBe('host-app/1.2.3');
+        });
+
+        it.each(['', '   ', undefined])(
+            'should omit UDAN-Client when udanClient is %p',
+            async (udanClient) => {
+                CustomConfig.udanClient = udanClient as string;
+
+                const headers = await sentHeaders(client, '/users/1');
+
+                expect(headers['UDAN-Client']).toBeUndefined();
+                expect(headers['UDAN-SDK-Version']).toBe(version);
+            },
+        );
+
+        it('should no longer send X-SDK-Client', async () => {
+            const headers = await sentHeaders(client, '/users/1');
+
+            expect(headers['X-SDK-Client']).toBeUndefined();
+        });
+
+        it.each([
+            'https://api.test.com/api/users/1',
+            'https://API.test.com:443/api/users/1',
+        ])(
+            'should send the headers to the absolute Server URL %s',
+            async (url) => {
+                CustomConfig.udanClient = 'host-app/1.2.3';
+                const target = new ApiClient({
+                    baseURL: 'https://api.test.com/api/',
+                });
+
+                const headers = await sentHeaders(target, url);
+
+                expect(headers['UDAN-SDK-Version']).toBe(version);
+                expect(headers['UDAN-Client']).toBe('host-app/1.2.3');
+            },
+        );
+
+        it.each([
+            'https://third-party.test.com/api/users/1',
+            '//third-party.test.com/api/users/1',
+            'https://api.test.com.third-party.test.com/api/users/1',
+            'https://api.test.com/apiary/users/1',
+            'https://api.test.com/token/user/token',
+        ])('should not send the headers to %s', async (url) => {
+            CustomConfig.udanClient = 'host-app/1.2.3';
+            const target = new ApiClient({
+                baseURL: 'https://api.test.com/api',
+            });
+
+            const headers = await sentHeaders(target, url);
+
+            expect(headers['UDAN-SDK-Version']).toBeUndefined();
+            expect(headers['UDAN-Client']).toBeUndefined();
+            expect(headers['X-SDK-Client']).toBeUndefined();
+        });
+
+        it('should not send the headers when a request overrides the base URL', async () => {
+            const headers = await sentHeaders(client, '/users/1', {
+                baseURL: 'https://third-party.test.com',
+            });
+
+            expect(headers['UDAN-SDK-Version']).toBeUndefined();
+        });
+
+        it('should check absolute URLs against apiBaseUrl when no base URL is fixed', async () => {
+            AppConfig({ apiBaseUrl: 'https://server.test.com/api' });
+            const target = new ApiClient();
+
+            const server = await sentHeaders(
+                target,
+                'https://server.test.com/api/users/1',
+            );
+            const other = await sentHeaders(
+                target,
+                'https://third-party.test.com/users/1',
+            );
+            CustomConfig.apiBaseUrl = '';
+
+            expect(server['UDAN-SDK-Version']).toBe(version);
+            expect(other['UDAN-SDK-Version']).toBeUndefined();
+        });
+    });
+
     describe('Authentication Integration', () => {
         it('should attach JWT token from Keycloak session data', async () => {
             const token = 'keycloak-jwt-token';
@@ -199,9 +313,7 @@ describe('ApiClient', () => {
 
             mockAuth.onGet('/protected').reply((config) => {
                 expect(config.headers?.Authorization).toBe(`Bearer ${token}`);
-                expect(config.headers?.['X-SDK-Client']).toBe(
-                    '@digital-assistant/core',
-                );
+                expect(config.headers?.['UDAN-SDK-Version']).toBe(version);
                 return [200, { message: 'authenticated' }];
             });
 
@@ -292,9 +404,7 @@ describe('ApiClient', () => {
 
             mockAuth.onGet('/public').reply((config) => {
                 expect(config.headers?.Authorization).toBeUndefined();
-                expect(config.headers?.['X-SDK-Client']).toBe(
-                    '@digital-assistant/core',
-                );
+                expect(config.headers?.['UDAN-SDK-Version']).toBe(version);
                 return [200, { message: 'public' }];
             });
 

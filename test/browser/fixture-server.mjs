@@ -182,7 +182,7 @@ function sendJson(res, status, data, origin = '*') {
         'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': origin,
         'Access-Control-Allow-Headers':
-            'Authorization, UDAN-Realm, Content-Type, X-SDK-Client',
+            'Authorization, UDAN-Realm, Content-Type, UDAN-SDK-Version, UDAN-Client',
         'Access-Control-Allow-Methods':
             'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     });
@@ -274,7 +274,7 @@ export async function startFixtureServer() {
                 'Access-Control-Allow-Methods':
                     'GET, POST, PUT, PATCH, DELETE, OPTIONS',
                 'Access-Control-Allow-Headers':
-                    'Authorization, UDAN-Realm, Content-Type, X-SDK-Client',
+                    'Authorization, UDAN-Realm, Content-Type, UDAN-SDK-Version, UDAN-Client',
                 'Access-Control-Max-Age': '600',
             });
             res.end();
@@ -340,7 +340,7 @@ export async function startFixtureServer() {
                 'Content-Type': 'text/plain; charset=utf-8',
                 'Access-Control-Allow-Origin': origin,
                 'Access-Control-Allow-Headers':
-                    'Authorization, UDAN-Realm, Content-Type, X-SDK-Client',
+                    'Authorization, UDAN-Realm, Content-Type, UDAN-SDK-Version, UDAN-Client',
             });
             res.end('mockSessionKey123456');
             return;
@@ -449,13 +449,13 @@ export async function startFixtureServer() {
             res.writeHead(204, {
                 'Access-Control-Allow-Origin': origin,
                 'Access-Control-Allow-Headers':
-                    'Authorization, UDAN-Realm, Content-Type, X-SDK-Client',
+                    'Authorization, UDAN-Realm, Content-Type, UDAN-SDK-Version, UDAN-Client',
             });
             res.end();
             return;
         }
 
-        if (req.method === 'POST' && pathname === '/api/votes/addVote') {
+        if (req.method === 'POST' && pathname === '/api/votes') {
             if (
                 !parsedBody ||
                 typeof parsedBody !== 'object' ||

@@ -2,6 +2,17 @@
 export { ApiClient, apiClient } from './apiClient';
 export type { ApiClientConfig, ApiResponse, ApiError } from './apiClient';
 
+// Export the names and payloads of the events about the Server
+export {
+    UDA_CLIENT_UNSUPPORTED_EVENT,
+    UDA_DEPRECATION_NOTICE_EVENT,
+} from './serverNotices';
+export type {
+    ProblemDetails,
+    ClientUnsupportedDetail,
+    DeprecationNoticeDetail,
+} from './serverNotices';
+
 // Export the host-provided token API
 export {
     setAuthToken,

@@ -68,7 +68,9 @@ jobs:
           if [[ -n "$files" ]]; then
             # Only these paths may be skipped; everything else (config, scripts, tests,
             # workflows, lockfile) runs the full gate.
-            if ! grep -v -E '^(.*\.md|artefacts/.*|LICENSE|CHANGELOG\.md)$' <<< "$files" | grep -q .; then
+            # The API report (etc/*.api.md) is checked by a heavy job, so it is code.
+            if ! grep -v -E '^(.*\.md|artefacts/.*|LICENSE|CHANGELOG\.md)$' <<< "$files" | grep -q . \
+              && ! grep -q -E '^etc/' <<< "$files"; then
               code=false
             fi
             if ! grep -q -E '^(package\.json|package-lock\.json)$' <<< "$files"; then
@@ -131,6 +133,11 @@ jobs:
           wait "$p_format" || { echo "::error::format:check failed"; rc=1; }
           wait "$p_lint" || { echo "::error::lint failed"; rc=1; }
           exit "$rc"
+
+      # Fails when the public API differs from etc/digital-assistant-sdk.api.md.
+      # Update the report with `npm run api:update` (see CONTRIBUTING.md).
+      - name: Public API report
+        run: npm run api:check
 
       # test:coverage enforces the coverage floor in jest.config.ts.
       - name: Tests
