@@ -542,17 +542,48 @@ try {
 }
 ```
 
+When the backend answers with Problem Details (RFC 9457, `application/problem+json`), the error also
+has `problem`, with `type`, `title`, `status`, `detail` and any further members. `message`, `status`,
+`code` and `data` stay as they were.
+
 ### Custom Events
 
-The API client dispatches custom events for handling authentication errors:
+The API client dispatches these events on `document`. They do not bubble, so listen on `document`,
+not on `window`. Add the listeners before the first API call: the last two fire only once.
+
+| Event | `event.detail` | When |
+|---|---|---|
+| `UDAGetNewToken` | `{ data, source, timestamp }` | A request got `401` |
+| `UDAClientUnsupported` (`UDA_CLIENT_UNSUPPORTED_EVENT`) | `{ minVersion?, upgradeUrl? }` | The backend no longer supports this SDK version. Once per page load |
+| `UDADeprecationNotice` (`UDA_DEPRECATION_NOTICE_EVENT`) | `{ deprecation?, sunset?, link? }` | A backend response has a `Deprecation` or `Sunset` header. Once per page load |
 
 ```typescript
-// Listen for unauthorized events
-window.addEventListener('digital-assistant:unauthorized', (event) => {
-    console.log('Unauthorized API request detected:', event.detail);
-    // Handle token refresh or redirect to login
+import {
+    UDA_CLIENT_UNSUPPORTED_EVENT,
+    UDA_DEPRECATION_NOTICE_EVENT,
+} from '@udan/digital-assistant-sdk';
+
+document.addEventListener(UDA_CLIENT_UNSUPPORTED_EVENT, (event) => {
+    const { minVersion, upgradeUrl } = (event as CustomEvent).detail;
+    // Tell the user to upgrade
+});
+
+document.addEventListener(UDA_DEPRECATION_NOTICE_EVENT, (event) => {
+    const { deprecation, sunset, link } = (event as CustomEvent).detail;
+    // Plan the upgrade; sunset is when the old path stops working
 });
 ```
+
+- **Refused SDK version.** The SDK knows the refusal by a problem `type` that ends in
+  `client-version-unsupported`. After it, the SDK sends no more requests to that backend until the
+  page reloads. Each later call rejects at once with the same `ApiError`. Requests to other hosts
+  still go out.
+- **Deprecation.** `deprecation` and `sunset` are the header values as received. `link` is the target
+  of the `Link` header with `rel="deprecation"` or `rel="sunset"`. The SDK also logs one console
+  warning, which production builds keep. A browser shows these headers across origins only when the
+  backend CORS configuration exposes them.
+- **Background service worker.** A worker has no `document`, so neither event fires there. Read
+  `error.problem` from the rejected call instead.
 
 ### Advanced Usage
 
