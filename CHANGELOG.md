@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/Digital-Assistant/Digital-Assistant-SDK/compare/v0.14.1...v0.15.0) (2026-12-16)
+
+
+### Features
+
+* **api:** send client headers and handle version notices ([#271](https://github.com/Digital-Assistant/Digital-Assistant-SDK/issues/271)) ([f134c2b](https://github.com/Digital-Assistant/Digital-Assistant-SDK/commit/f134c2b665242854c02eece74b8c674b6475dfbc))
+
 ## [0.14.1](https://github.com/Digital-Assistant/Digital-Assistant-SDK/compare/v0.14.0...v0.14.1) (2026-12-08)
 
 
