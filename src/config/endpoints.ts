@@ -24,7 +24,7 @@ export const ENDPOINT = {
     UserClick: `/clickevents/userclick`,
     DeleteSequence: `/clickevents/sequence/delete`,
     fetchRecord: '/search',
-    VoteRecord: `/votes/addVote`,
+    VoteRecord: `/votes`,
     fetchVoteRecord: `/votes/`,
     tokenUrl: 'user/token',
     statuses: '/status/category/#category#',

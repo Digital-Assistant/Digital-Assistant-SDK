@@ -4,6 +4,8 @@ node_modules/
 # Build outputs
 dist/
 build/
+# Declarations and temporary report of `npm run api:check` / `api:update`
+.api-extractor/
 
 # Environment files (secrets — never commit)
 .env

@@ -431,6 +431,11 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
                     (r) => r.method === 'GET' && r.path === '/api/search/all',
                 );
                 assert.ok(searchGet);
+                assert.match(
+                    String(searchGet.headers['udan-sdk-version']),
+                    /^\d+\.\d+\.\d+/,
+                );
+                assert.equal(searchGet.headers['x-sdk-client'], undefined);
                 assert.equal(searchGet.headers['udan-realm'], 'UDAN');
                 assert.equal(
                     searchGet.headers.authorization,

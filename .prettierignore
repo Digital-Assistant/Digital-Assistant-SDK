@@ -1,6 +1,7 @@
 node_modules/
 dist/
 build/
+.api-extractor/
 coverage/
 .jest-cache/
 artefacts/

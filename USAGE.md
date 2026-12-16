@@ -33,6 +33,7 @@ fires a `UDAConfigUpdated` event on `window`.
 | `keycloakUrl` | string | `''` | Keycloak server base URL |
 | `realm` | string | none (required) | Keycloak realm of the customer. Always sent to the backend as the `UDAN-Realm` header. There is no default realm |
 | `clientId` | string | none (required) | Keycloak client ID of the customer |
+| `udanClient` | string | `''` | Name and version of the host app, for example `my-app/1.2.0`. Sent to the backend as the `UDAN-Client` header; not sent when empty |
 | `clientSecret` | string | none (optional, deprecated) | Keycloak client secret of the customer. Sent to the token service only when set; see the note below |
 | `enableKeycloakSso` | boolean | `false` | Run the keycloak-js `check-sso` in the host page when `DigitalAssistantCore` is created (needs a Keycloak URL). Off by default; never runs when the host passed a token with `setAuthToken` |
 
@@ -48,6 +49,17 @@ is deployed. The browser must also be allowed to send the `udan-realm` header (b
 
 Feature flags (`enableRecording`, `enableOverlay`, `enableAISearch`, `udaDivId`, ...) are
 listed in `CustomConfig` (`src/config/CustomConfig.ts`).
+
+### Client identity headers
+
+Each backend request says which SDK and host app sent it:
+
+- `UDAN-SDK-Version`: the version of this SDK. It is always sent.
+- `UDAN-Client`: the value of `udanClient`. It is sent only when the host sets it.
+
+Both go only to the backend: a relative path, or a URL under the API base URL. The token, LLM search,
+profanity check, translation and Keycloak hosts do not get them. The backend CORS configuration must
+allow both headers. `X-SDK-Client` is no longer sent.
 
 ### AI search
 
@@ -65,8 +77,9 @@ UDAPluginSDK({ enableAISearch: true, llmUrl: 'https://<llm-host>' });
   load. It then uses the standard search on the backend API base URL: `search/all`, or
   `search/withPermissions` when the search has `additionalParams`, so the permission filter stays.
 - **What is sent.** The search text and the request's parameters go to the external LLM search
-  endpoint, with the same headers as backend calls, including the bearer token. Set `llmUrl` only
-  to a server you trust with them.
+  endpoint, with the `UDAN-Realm` header and the bearer token. It does not get the
+  [client identity headers](#client-identity-headers), unless `llmUrl` is under the API base URL.
+  Set `llmUrl` only to a server you trust with them.
 - **Filling fields.** During playback, the SDK fills a recorded field from the search result only when
   the endpoint marks its value as found and the value is not empty. Otherwise normal playback applies.
   Inputs with no `type`, or `text`, `email`, `tel`, `number`, `search` or `url`, are filled and wait
@@ -529,17 +542,48 @@ try {
 }
 ```
 
+When the backend answers with Problem Details (RFC 9457, `application/problem+json`), the error also
+has `problem`, with `type`, `title`, `status`, `detail` and any further members. `message`, `status`,
+`code` and `data` stay as they were.
+
 ### Custom Events
 
-The API client dispatches custom events for handling authentication errors:
+The API client dispatches these events on `document`. They do not bubble, so listen on `document`,
+not on `window`. Add the listeners before the first API call: the last two fire only once.
+
+| Event | `event.detail` | When |
+|---|---|---|
+| `UDAGetNewToken` | `{ data, source, timestamp }` | A request got `401` |
+| `UDAClientUnsupported` (`UDA_CLIENT_UNSUPPORTED_EVENT`) | `{ minVersion?, upgradeUrl? }` | The backend no longer supports this SDK version. Once per page load |
+| `UDADeprecationNotice` (`UDA_DEPRECATION_NOTICE_EVENT`) | `{ deprecation?, sunset?, link? }` | A backend response has a `Deprecation` or `Sunset` header. Once per page load |
 
 ```typescript
-// Listen for unauthorized events
-window.addEventListener('digital-assistant:unauthorized', (event) => {
-    console.log('Unauthorized API request detected:', event.detail);
-    // Handle token refresh or redirect to login
+import {
+    UDA_CLIENT_UNSUPPORTED_EVENT,
+    UDA_DEPRECATION_NOTICE_EVENT,
+} from '@udan/digital-assistant-sdk';
+
+document.addEventListener(UDA_CLIENT_UNSUPPORTED_EVENT, (event) => {
+    const { minVersion, upgradeUrl } = (event as CustomEvent).detail;
+    // Tell the user to upgrade
+});
+
+document.addEventListener(UDA_DEPRECATION_NOTICE_EVENT, (event) => {
+    const { deprecation, sunset, link } = (event as CustomEvent).detail;
+    // Plan the upgrade; sunset is when the old path stops working
 });
 ```
+
+- **Refused SDK version.** The SDK knows the refusal by a problem `type` that ends in
+  `client-version-unsupported`. After it, the SDK sends no more requests to that backend until the
+  page reloads. Each later call rejects at once with the same `ApiError`. Requests to other hosts
+  still go out.
+- **Deprecation.** `deprecation` and `sunset` are the header values as received. `link` is the target
+  of the `Link` header with `rel="deprecation"` or `rel="sunset"`. The SDK also logs one console
+  warning, which production builds keep. A browser shows these headers across origins only when the
+  backend CORS configuration exposes them.
+- **Background service worker.** A worker has no `document`, so neither event fires there. Read
+  `error.problem` from the rejected call instead.
 
 ### Advanced Usage
 

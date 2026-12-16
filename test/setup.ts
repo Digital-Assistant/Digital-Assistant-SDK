@@ -7,6 +7,12 @@
  * @see https://jestjs.io/docs/configuration#setupfilesafterenv-array
  */
 
+import { version } from '../package.json';
+
+// The build constant that webpack's DefinePlugin inlines from package.json.
+(globalThis as { __UDAN_SDK_VERSION__?: string }).__UDAN_SDK_VERSION__ =
+    version;
+
 // =============================================================================
 // GLOBAL MOCKS
 // =============================================================================

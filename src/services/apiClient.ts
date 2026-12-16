@@ -8,6 +8,15 @@ import {
     resolveApiBaseUrl,
 } from '../config/environment';
 import { resolveHostBearer } from './hostAuthToken';
+import { getClientHeaders, isServerRequest } from './clientHeaders';
+import {
+    getRefusal,
+    isClientUnsupported,
+    noteDeprecation,
+    parseProblemDetails,
+    recordRefusal,
+} from './serverNotices';
+import type { ProblemDetails } from './serverNotices';
 
 /**
  * Configuration options for the API client
@@ -35,6 +44,8 @@ export interface ApiError {
     status?: number;
     code?: string;
     data?: any;
+    /** Set when the error body is Problem Details (RFC 9457). */
+    problem?: ProblemDetails;
 }
 
 /**
@@ -152,8 +163,29 @@ export class ApiClient {
                     globalConfig.realm,
                 ).trim();
 
-                // Add SDK identifier header
-                config.headers['X-SDK-Client'] = '@digital-assistant/core';
+                // Only the Server gets the client identity headers, not the
+                // third-party hosts that are also called through this client.
+                const serverBaseUrl = this.getBaseURL();
+                const toServer = isServerRequest(
+                    config.url || '',
+                    config.baseURL || '',
+                    serverBaseUrl,
+                );
+                // Read by the response interceptor
+                config.udaServer = toServer ? serverBaseUrl : undefined;
+
+                if (toServer) {
+                    // This Server already refused the SDK: do not ask again.
+                    // The response interceptor turns this into the same ApiError.
+                    const refusal = getRefusal(serverBaseUrl);
+                    if (refusal) {
+                        return Promise.reject({ ...refusal, config });
+                    }
+                    Object.assign(
+                        config.headers,
+                        getClientHeaders(globalConfig.udanClient),
+                    );
+                }
 
                 return config;
             },
@@ -169,6 +201,9 @@ export class ApiClient {
     private setupResponseInterceptor(): void {
         this.axiosInstance.interceptors.response.use(
             (response: any) => {
+                if (response.config?.udaServer !== undefined) {
+                    noteDeprecation(response.headers);
+                }
                 return response;
             },
             (error: any) => {
@@ -222,6 +257,19 @@ export class ApiClient {
                             break;
                         default:
                             apiError.message = `HTTP Error ${error.response.status}: ${error.response.statusText}`;
+                    }
+
+                    const problem = parseProblemDetails(error.response.data);
+                    if (problem) {
+                        apiError.problem = problem;
+                    }
+
+                    const serverBaseUrl = error.config?.udaServer;
+                    if (serverBaseUrl !== undefined) {
+                        noteDeprecation(error.response.headers);
+                        if (problem && isClientUnsupported(problem)) {
+                            recordRefusal(serverBaseUrl, error, problem);
+                        }
                     }
                 }
 

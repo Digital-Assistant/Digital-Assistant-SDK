@@ -78,6 +78,17 @@ describe('UserVote Service', () => {
         });
     });
 
+    describe('vote path', () => {
+        it('should cast a vote with POST /votes on the API base URL', async () => {
+            await vote({ id: mockRequestId }, 'up');
+
+            expect(apiClient.post).toHaveBeenCalledWith(
+                '/votes',
+                expect.any(Object),
+            );
+        });
+    });
+
     describe('getVoteRecord', () => {
         it('should throw an error if user session ID is not found', async () => {
             (getUserId as jest.Mock).mockResolvedValue(null);
