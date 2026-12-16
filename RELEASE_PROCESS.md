@@ -423,7 +423,16 @@ merged into `main`.
 
 ### Promotion and rollback
 
-This flow (pack once, stage under `next`, promote after a Client TEST pass) has run for 0.11.0 and 0.12.0; on 2026-10-27 npm `latest` and `next` both point at 0.12.0.
+This flow (pack once, stage under `next`, promote after a Client TEST pass) has run for 0.11.0, 0.12.0, 0.14.0 and
+0.15.0. On 2026-12-16 `next` points at 0.15.0 and `latest` at 0.14.0, until a Client build with 0.15.0 passes on TEST.
+
+Order when a release needs a new backend contract (0.15.0 needs the client version contract of the Server):
+
+1. The backend that accepts the new requests runs on PROD first, including any new CORS request headers.
+2. Release the SDK; it lands on `next` only.
+3. Bump the Client to the exact version and pass TEST with it.
+4. Promote `latest` to that version. A version that was never promoted is skipped: `latest` moved from 0.14.0
+   straight to 0.15.0, never to 0.14.1, because 0.14.1 does not send the client headers.
 
 Version note: 0.12.0 is the first release that requires `realm`, `clientId` and `clientSecret`; a backend that rejects requests without `UDAN-Realm` works with 0.12.0 but not with 0.11.0 or earlier.
 
