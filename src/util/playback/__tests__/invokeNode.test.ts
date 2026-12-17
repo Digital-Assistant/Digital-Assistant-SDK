@@ -247,6 +247,17 @@ describe('invokeNode', () => {
             expect(delay).not.toHaveBeenCalled();
         });
 
+        it('should not throw when window.UDAGlobalConfig is undefined', async () => {
+            delete (window as any).UDAGlobalConfig;
+            originalNodeData.meta.slowPlaybackTime = '2';
+            (searchNodes as jest.Mock).mockReturnValue(null);
+
+            await expect(invokeNode.matchNode(recordedNode)).resolves.toBe(
+                false,
+            );
+            expect(delay).toHaveBeenCalledWith(2000);
+        });
+
         it('should find an exact match using offsets', async () => {
             const matchingElement = document.createElement('button');
             originalNodeData.node.offset = { x: 100, y: 150 };

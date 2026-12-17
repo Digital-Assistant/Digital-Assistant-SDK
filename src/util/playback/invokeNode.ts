@@ -1,50 +1,21 @@
 import { getObjData } from '../node';
 import { getAbsoluteOffsets } from '../node';
 import { CONFIG } from '../../config';
+import { getRuntimeConfig } from '../../config/environment';
 import { trigger } from '../node';
 import { translate } from '../translate';
 import { processDistanceOfNodes } from '../node';
 import { matchAction } from './matchAction';
 import { removeToolTip } from '../notification';
 import { searchNodes } from '../node';
-import { UDAConsoleLogger } from '../error';
 import { addNotification } from '../notification';
 import { delay } from './delay';
-import { StorageUtil } from '../storage';
 import { nodeConfig } from '../node';
 
-/**
- * Retrieves the currently selected recording details from storage.
- *
- * @returns A promise that resolves to the selected recording object.
- */
-export const getSelectedRecordFromStore = async () => {
-    return StorageUtil.getFromStore(CONFIG.SELECTED_RECORDING, false);
-};
-
-/**
- * Updates the status of a specific node in the selected recording to "completed" and saves it back to storage.
- *
- * @param index The index of the node within the `userclicknodesSet` array to update.
- */
-export const updateRecordToStore = async (index: any) => {
-    const selectedRecordingDetails: any = await StorageUtil.getFromStore(
-        CONFIG.SELECTED_RECORDING,
-        false,
-    );
-    if (
-        selectedRecordingDetails &&
-        selectedRecordingDetails.userclicknodesSet &&
-        selectedRecordingDetails.userclicknodesSet[index]
-    ) {
-        selectedRecordingDetails.userclicknodesSet[index].status = 'completed';
-        StorageUtil.setToStore(
-            selectedRecordingDetails,
-            CONFIG.SELECTED_RECORDING,
-            false,
-        );
-    }
-};
+export {
+    getSelectedRecordFromStore,
+    updateRecordToStore,
+} from './playbackStorage';
 
 /**
  * Plays the next clicked node from the sequence detail after a short delay.
@@ -85,7 +56,7 @@ export const matchNode = async (recordedNode: any) => {
 
     // If slow replay is enabled and a `slowPlaybackTime` is specified, introduce a delay.
     if (
-        window.UDAGlobalConfig.enableSlowReplay &&
+        getRuntimeConfig().enableSlowReplay &&
         originalNode.hasOwnProperty('meta') &&
         originalNode.meta.hasOwnProperty('slowPlaybackTime') &&
         parseInt(originalNode.meta.slowPlaybackTime) > 0
@@ -95,8 +66,6 @@ export const matchNode = async (recordedNode: any) => {
 
     let clickObjects: any = [];
     const originalElement = originalNode?.node;
-
-    const startTime = performance.now(); // Start time for performance measurement.
 
     // Attempt to find elements by class name if the original element is a common tag (span, div).
     if (
@@ -176,14 +145,6 @@ export const matchNode = async (recordedNode: any) => {
             );
         }
     }
-
-    const endTime = performance.now(); // End time for performance measurement.
-
-    const difference = endTime - startTime; // Calculate the time taken for matching.
-
-    /* UDAConsoleLogger.info('StartTime: '+ startTime, 1);
-  UDAConsoleLogger.info('EndTime: '+ endTime, 1);
-  UDAConsoleLogger.info('Difference: '+ difference, 1); */
 
     // If a matching element is found, invoke the action on it.
     if (finalMatchElement !== null) {

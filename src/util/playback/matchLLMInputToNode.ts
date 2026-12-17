@@ -1,16 +1,242 @@
-import { getSelectedRecordFromStore } from './invokeNode';
-import {
-    checkNodeValues,
-    getAbsoluteOffsets,
-    processDistanceOfNodes,
-} from '../node';
-import { addToolTip } from '../notification';
-import { setInputValue } from './setInputValue';
-import { invokeNextNode } from './invokeNextNode';
 import { UDAConsoleLogger } from '../error';
+import { getAbsoluteOffsets, processDistanceOfNodes } from '../node';
+import { addToolTip } from '../notification';
 import { translate } from '../translate';
+import { invokeNextNode } from './invokeNextNode';
+import { readSelectedRecordFromStore } from './playbackStorage';
+import { setInputValue } from './setInputValue';
 
 const TEXT_INPUT_TYPES = ['text', 'email', 'tel', 'number', 'search', 'url'];
+
+interface LlmInputEntry {
+    Input: string;
+    InputValue: string;
+    found: boolean | string;
+}
+
+interface RecordedElementSnapshot {
+    nodeName?: string;
+    offset?: { x: number; y: number } | null;
+}
+
+interface RecordedNodePayload {
+    meta?: { inputType?: string };
+    node?: RecordedElementSnapshot;
+}
+
+interface RecordingDetailsWithInputs {
+    matchedRecording?: {
+        inputValues?: LlmInputEntry[];
+    };
+}
+
+const findMatchingLlmInput = (
+    recordedNodeData: RecordedNodePayload,
+    selectedRecordingDetails: RecordingDetailsWithInputs | undefined,
+): LlmInputEntry | null => {
+    const inputType = recordedNodeData?.meta?.inputType;
+    const inputValues = selectedRecordingDetails?.matchedRecording?.inputValues;
+
+    if (!inputType || !inputValues || inputValues.length === 0) {
+        return null;
+    }
+
+    const llmInput = Array.from(inputValues).find(
+        (inputValue) => inputValue.Input.trim() === inputType.trim(),
+    );
+    if (!llmInput) {
+        return null;
+    }
+
+    // `found` arrives as the string 'True' (any case) or as a boolean
+    const found = String(llmInput.found).toLowerCase() === 'true';
+    if (!found || !llmInput.InputValue) {
+        return null;
+    }
+
+    return llmInput;
+};
+
+const checkMatchingGroupInput = (
+    type: 'checkbox' | 'radio',
+    name: string,
+    expectedValue: string,
+): boolean => {
+    let matched = false;
+    const inputs = document.querySelectorAll<HTMLInputElement>(
+        `input[type="${type}"][name="${name}"]`,
+    );
+    inputs.forEach((input) => {
+        if (input.value === expectedValue) {
+            input.checked = true;
+            matched = true;
+        }
+    });
+    return matched;
+};
+
+const applyInputControlValue = (
+    node: HTMLInputElement,
+    selectedNode: unknown,
+    navigationData: unknown,
+    inputValue: string,
+): boolean => {
+    // An input without a type attribute is a text input
+    const inputType = (node.getAttribute('type') ?? 'text').toLowerCase();
+
+    if (TEXT_INPUT_TYPES.includes(inputType)) {
+        addToolTip(node, node, selectedNode, navigationData, false, true, true);
+        setInputValue(node, inputValue);
+        return true;
+    }
+
+    if (inputType === 'date') {
+        addToolTip(
+            node,
+            node,
+            selectedNode,
+            navigationData,
+            false,
+            false,
+            false,
+        );
+        setInputValue(node, inputValue);
+        return true;
+    }
+
+    if (inputType === 'checkbox' || inputType === 'radio') {
+        addToolTip(
+            node,
+            node.parentNode,
+            selectedNode,
+            navigationData,
+            false,
+            false,
+            true,
+        );
+        return checkMatchingGroupInput(inputType, node.name, inputValue);
+    }
+
+    return false;
+};
+
+const applySelectControlValue = (
+    node: HTMLSelectElement,
+    selectedNode: unknown,
+    navigationData: unknown,
+    inputValue: string,
+    timeToInvoke: number,
+): boolean => {
+    addToolTip(
+        node,
+        node,
+        selectedNode,
+        navigationData,
+        false,
+        false,
+        false,
+        translate('highLightText'),
+        false,
+        true,
+    );
+    let performedAction = false;
+    for (let i = 0; i < node.options.length; i++) {
+        if (node.options[i].value === inputValue) {
+            node.options[i].selected = true;
+            const event = new Event('change');
+            node.dispatchEvent(event);
+            invokeNextNode(node, timeToInvoke);
+            performedAction = true;
+        }
+    }
+    return performedAction;
+};
+
+const applyLlmValueToControl = (
+    node: HTMLElement,
+    selectedNode: unknown,
+    navigationData: unknown,
+    inputValue: string,
+    timeToInvoke: number,
+): boolean => {
+    switch (node.nodeName.toLowerCase()) {
+        case 'input':
+            return applyInputControlValue(
+                node as HTMLInputElement,
+                selectedNode,
+                navigationData,
+                inputValue,
+            );
+        case 'select':
+            return applySelectControlValue(
+                node as HTMLSelectElement,
+                selectedNode,
+                navigationData,
+                inputValue,
+                timeToInvoke,
+            );
+        case 'textarea':
+            addToolTip(
+                node,
+                node.parentNode,
+                selectedNode,
+                navigationData,
+                false,
+                false,
+                true,
+            );
+            setInputValue(node as unknown as HTMLInputElement, inputValue);
+            return true;
+        default:
+            return false;
+    }
+};
+
+const findFallbackElementByTextAndDistance = (
+    originalElement: RecordedElementSnapshot | undefined,
+    inputValue: string,
+): HTMLElement | null => {
+    if (!originalElement?.nodeName) {
+        return null;
+    }
+
+    const expectedTag = originalElement.nodeName.toLowerCase();
+    const expectedText = inputValue.trim().toLowerCase();
+    const nodes = document.querySelectorAll<HTMLElement>(
+        originalElement.nodeName.trim(),
+    );
+    const matchedElements: HTMLElement[] = [];
+
+    for (const compareElement of Array.from(nodes)) {
+        if (
+            compareElement.nodeName.toLowerCase() !== expectedTag ||
+            compareElement.textContent?.trim().toLowerCase() !== expectedText
+        ) {
+            continue;
+        }
+
+        if (originalElement.offset) {
+            const offsets = getAbsoluteOffsets(compareElement);
+            if (
+                offsets.x === originalElement.offset.x &&
+                offsets.y === originalElement.offset.y
+            ) {
+                return compareElement;
+            }
+        }
+        matchedElements.push(compareElement);
+    }
+
+    if (matchedElements.length === 1) {
+        return matchedElements[0];
+    }
+
+    if (matchedElements.length > 1) {
+        return processDistanceOfNodes(matchedElements, originalElement);
+    }
+
+    return null;
+};
 
 /**
  * Matches LLM input to a DOM node and performs the appropriate action.
@@ -22,270 +248,62 @@ const TEXT_INPUT_TYPES = ['text', 'email', 'tel', 'number', 'search', 'url'];
  * @returns A boolean indicating if an action was performed.
  */
 export const matchLLMInputToNode = (
-    node: any,
-    selectedNode: any,
-    selectedRecordingDetails: any,
+    node: HTMLElement,
+    selectedNode: { objectdata: string },
+    selectedRecordingDetails: RecordingDetailsWithInputs | undefined,
     timeToInvoke: number,
 ): boolean => {
     try {
-        // Parse the recorded node data from the selected node
-        const recordedNodeData = JSON.parse(selectedNode.objectdata);
-        let llmInput: any = null;
-        let performedAction = false;
-
-        // Retrieve navigation data from the store
-        const navigationData = getSelectedRecordFromStore();
-
-        // Check if the recorded node has a specific input type and find matching LLM input
-        if (
-            recordedNodeData.meta &&
-            recordedNodeData.meta?.inputType &&
-            recordedNodeData.meta?.inputType !== ''
-        ) {
-            if (
-                selectedRecordingDetails?.matchedRecording?.inputValues &&
-                selectedRecordingDetails?.matchedRecording?.inputValues
-                    ?.length > 0
-            ) {
-                llmInput = Array.from(
-                    selectedRecordingDetails.matchedRecording.inputValues,
-                ).find(
-                    (inputValue: any) =>
-                        inputValue.Input.trim() ===
-                        recordedNodeData.meta?.inputType.trim(),
-                );
-            }
-        }
-
-        // If no LLM input is found or input value is missing, log an error and return
-        if (!llmInput) {
-            // UDAErrorLogger.error('LLM input not found');
-            return false;
-        }
-
-        // `found` arrives as the string 'True' (any case) or as a boolean
-        const found = String(llmInput.found).toLowerCase() === 'true';
-        if (!found || !llmInput.InputValue) {
-            // UDAErrorLogger.error('LLM input value not provided');
-            return false;
-        }
-
-        // Helper function to handle specific node types
-        const handleNodeType = (nodeType: string, action: () => void) => {
-            if (checkNodeValues(node, nodeType)) {
-                action();
-            }
-        };
-
-        // Handle specific node types like text editors, dropdowns, and date pickers
-        handleNodeType('textEditors', () => {
-            // Placeholder for future handlers for text editors
-        });
-        handleNodeType('dropDowns', () => {
-            // Placeholder for future handlers for dropdowns
-        });
-        handleNodeType('datePicker', () => {
-            // Placeholder for future handlers for date pickers
-        });
-
-        // Helper function to handle input elements based on their type
-        const handleInputType = (types: string[], action: () => void) => {
-            // An input without a type attribute is a text input
-            const inputType = node.getAttribute('type') ?? 'text';
-            if (types.includes(inputType.toLowerCase())) {
-                action();
-            }
-        };
-
-        // Process the node based on its type and perform actions
-        switch (node.nodeName.toLowerCase()) {
-            case 'input':
-                handleInputType(TEXT_INPUT_TYPES, () => {
-                    addToolTip(
-                        node,
-                        node,
-                        selectedNode,
-                        navigationData,
-                        false,
-                        true,
-                        true,
-                    );
-                    setInputValue(node, llmInput.InputValue);
-                    performedAction = true;
-                });
-                handleInputType(['date'], () => {
-                    addToolTip(
-                        node,
-                        node,
-                        selectedNode,
-                        navigationData,
-                        false,
-                        false,
-                        false,
-                    );
-                    setInputValue(node, llmInput.InputValue);
-                    performedAction = true;
-                });
-                handleInputType(['checkbox'], () => {
-                    addToolTip(
-                        node,
-                        node.parentNode,
-                        selectedNode,
-                        navigationData,
-                        false,
-                        false,
-                        true,
-                    );
-                    const checkboxes: any = document.querySelectorAll(
-                        `input[type="checkbox"][name="${node.name}"]`,
-                    );
-                    checkboxes.forEach((checkbox: HTMLInputElement) => {
-                        if (checkbox.value === llmInput.InputValue) {
-                            checkbox.checked = true;
-                            performedAction = true;
-                        }
-                    });
-                });
-                handleInputType(['radio'], () => {
-                    addToolTip(
-                        node,
-                        node.parentNode,
-                        selectedNode,
-                        navigationData,
-                        false,
-                        false,
-                        true,
-                    );
-                    const radioBoxes: any = document.querySelectorAll(
-                        `input[type="radio"][name="${node.name}"]`,
-                    );
-                    radioBoxes.forEach((radioBox: HTMLInputElement) => {
-                        if (radioBox.value === llmInput.InputValue) {
-                            radioBox.checked = true;
-                            performedAction = true;
-                        }
-                    });
-                });
-                break;
-            case 'select':
-                // addToolTip(node, node, selectedNode, navigationData, false, false, true);
-                addToolTip(
-                    node,
-                    node,
-                    selectedNode,
-                    navigationData,
-                    false,
-                    false,
-                    false,
-                    translate('highLightText'),
-                    false,
-                    true,
-                );
-                for (let i = 0; i < node.options.length; i++) {
-                    if (node.options[i].value === llmInput.InputValue) {
-                        node.options[i].selected = true;
-                        // Create and dispatch the change event
-                        const event = new Event('change');
-                        node.dispatchEvent(event);
-                        invokeNextNode(node, timeToInvoke);
-                        performedAction = true;
-                    }
-                }
-                break;
-            case 'textarea':
-                addToolTip(
-                    node,
-                    node.parentNode,
-                    selectedNode,
-                    navigationData,
-                    false,
-                    false,
-                    true,
-                );
-                setInputValue(node, llmInput.InputValue);
-                performedAction = true;
-                break;
-            default:
-                performedAction = false;
-                break;
-        }
-
-        // If an action was performed, log and return
-        if (performedAction) {
-            UDAConsoleLogger.info('Performed action');
-            return performedAction;
-        }
-
-        // Variables for node matching logic
-        const compareElements: any[] = [];
-        const matchedElements: any[] = [];
-        let finalMatchElement: HTMLElement | null = null;
-        const originalElement = recordedNodeData?.node;
-
-        // Select all nodes with the same name as the recorded node
-        const nodes = document.querySelectorAll(
-            originalElement.nodeName.trim(),
+        const recordedNodeData: RecordedNodePayload = JSON.parse(
+            selectedNode.objectdata,
+        );
+        const navigationData = readSelectedRecordFromStore();
+        const llmInput = findMatchingLlmInput(
+            recordedNodeData,
+            selectedRecordingDetails,
         );
 
-        // Iterate through nodes to find a match based on LLM input
-        nodes.forEach((compareElement: HTMLElement) => {
-            if (
-                compareElement.nodeName.toLowerCase() ===
-                    originalElement.nodeName.toLowerCase() &&
-                compareElement.textContent?.trim().toLowerCase() ===
-                    llmInput.InputValue.trim().toLowerCase()
-            ) {
-                if (originalElement.offset) {
-                    const _offsets = getAbsoluteOffsets(compareElement);
-                    if (
-                        _offsets.x === originalElement.offset.x &&
-                        _offsets.y === originalElement.offset.y
-                    ) {
-                        finalMatchElement = compareElement;
-                        return;
-                    }
-                }
-                compareElements.push({
-                    nodeName: compareElement.nodeName,
-                    node: compareElement,
-                });
-                matchedElements.push(compareElement);
-            }
-        });
-
-        // Determine the final matching element if not already found
-        if (!finalMatchElement) {
-            if (matchedElements.length === 1) {
-                finalMatchElement = matchedElements[0];
-            } else if (matchedElements.length > 1) {
-                finalMatchElement = processDistanceOfNodes(
-                    matchedElements,
-                    originalElement,
-                );
-            }
-
-            // If a final match is found, add a tooltip and invoke the next node
-            if (finalMatchElement) {
-                addToolTip(
-                    finalMatchElement,
-                    finalMatchElement,
-                    selectedNode,
-                    navigationData,
-                    false,
-                    false,
-                    false,
-                    translate('highLightText'),
-                    false,
-                    true,
-                );
-                invokeNextNode(finalMatchElement, timeToInvoke);
-                performedAction = true;
-            }
+        if (!llmInput) {
+            return false;
         }
 
-        return performedAction;
-    } catch (error) {
-        // UDAErrorLogger.error('Error in matchLLMInputToNode:', error);
+        if (
+            applyLlmValueToControl(
+                node,
+                selectedNode,
+                navigationData,
+                llmInput.InputValue,
+                timeToInvoke,
+            )
+        ) {
+            UDAConsoleLogger.info('Performed action');
+            return true;
+        }
+
+        const finalMatchElement = findFallbackElementByTextAndDistance(
+            recordedNodeData?.node,
+            llmInput.InputValue,
+        );
+
+        if (!finalMatchElement) {
+            return false;
+        }
+
+        addToolTip(
+            finalMatchElement,
+            finalMatchElement,
+            selectedNode,
+            navigationData,
+            false,
+            false,
+            false,
+            translate('highLightText'),
+            false,
+            true,
+        );
+        invokeNextNode(finalMatchElement, timeToInvoke);
+        return true;
+    } catch {
         return false;
     }
 };

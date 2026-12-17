@@ -4,6 +4,235 @@
 import { nodeConfig } from './nodeConfig';
 import { jaroWinkler } from 'jaro-winkler-typescript';
 import { UDAConsoleLogger } from '../error';
+import { getRuntimeConfig } from '../../config/environment';
+
+const DYNAMIC_IGNORE_TOKENS = ['_ngcontent', 'jQuery', '__zone_symbol__'];
+const DOMAIN_URL_ATTRIBUTES = ['origin', 'href', 'host', 'hostname', 'search'];
+
+interface UnmatchedEntry {
+    key: string;
+    compareNodeValues: unknown;
+    recordedNodeValues: unknown;
+}
+
+interface CompareMatch {
+    count: number;
+    matched: number;
+    unmatched: UnmatchedEntry[];
+    innerTextFlag: boolean;
+    innerChildNodes: number;
+}
+
+const hasOwn = (obj: unknown, key: string): boolean =>
+    obj !== null &&
+    typeof obj === 'object' &&
+    Object.prototype.hasOwnProperty.call(obj, key);
+
+const shouldIgnoreAttribute = (key: string): boolean => {
+    const dynamicPatterns: unknown[] =
+        nodeConfig.ignoreDynamicAttributeText || [];
+    const matchesDynamicPattern = dynamicPatterns.some(
+        (pattern) =>
+            typeof pattern === 'string' &&
+            pattern.length > 0 &&
+            key.includes(pattern),
+    );
+    if (matchesDynamicPattern) {
+        return true;
+    }
+
+    const specialIgnoreAttrs: unknown = (
+        window as {
+            udaSpecialNodes?: {
+                ignoreDuringCompare?: { attributes?: unknown };
+            };
+        }
+    )?.udaSpecialNodes?.ignoreDuringCompare?.attributes;
+    if (Array.isArray(specialIgnoreAttrs) && specialIgnoreAttrs.includes(key)) {
+        return true;
+    }
+
+    return DYNAMIC_IGNORE_TOKENS.some((token) => key.includes(token));
+};
+
+const normalizeClassName = (value: string): string =>
+    value
+        .replace(' ng-star-inserted', '')
+        .replace('disabled', '')
+        .replace('writeInput', '')
+        .replace('undefined', '')
+        .trim();
+
+const compareClassNames = (
+    key: string,
+    candidateVal: string,
+    recordedVal: string,
+    match: CompareMatch,
+): void => {
+    const normalizedCandidate = normalizeClassName(candidateVal);
+    const normalizedRecorded = normalizeClassName(recordedVal);
+    if (
+        normalizedCandidate === normalizedRecorded ||
+        jaroWinkler(normalizedRecorded, normalizedCandidate) >
+            nodeConfig.JARO_WEIGHT_PERSONAL
+    ) {
+        match.matched++;
+        return;
+    }
+    match.unmatched.push({
+        key,
+        compareNodeValues: normalizedCandidate,
+        recordedNodeValues: normalizedRecorded,
+    });
+};
+
+const compareMissingTextProperty = (
+    key: string,
+    candidateVal: unknown,
+    recordedVal: unknown,
+    isPersonalNode: boolean,
+    match: CompareMatch,
+): void => {
+    const trimmedRecorded =
+        typeof recordedVal === 'string' ? recordedVal.trim() : '';
+    if (
+        trimmedRecorded === '' ||
+        trimmedRecorded === 'null' ||
+        isPersonalNode
+    ) {
+        match.matched++;
+        return;
+    }
+    match.unmatched.push({
+        key,
+        compareNodeValues: candidateVal,
+        recordedNodeValues: recordedVal,
+    });
+};
+
+const comparePresentProperty = (
+    key: string,
+    candidateVal: unknown,
+    recordedVal: unknown,
+    match: CompareMatch,
+): boolean => {
+    if (
+        (key === 'class' || key === 'className') &&
+        typeof candidateVal === 'string' &&
+        typeof recordedVal === 'string'
+    ) {
+        compareClassNames(key, candidateVal, recordedVal, match);
+        return true;
+    }
+
+    if (
+        key === 'innerText' &&
+        String(candidateVal).trim().toLowerCase() ===
+            String(recordedVal).trim().toLowerCase()
+    ) {
+        UDAConsoleLogger.info(String(candidateVal).trim());
+        UDAConsoleLogger.info(String(recordedVal).trim());
+        match.innerTextFlag = true;
+        match.matched = match.matched + 1 + nodeConfig.innerTextWeight;
+        return true;
+    }
+
+    if (candidateVal === recordedVal) {
+        match.matched++;
+        return true;
+    }
+
+    if (
+        key === 'href' &&
+        typeof recordedVal === 'string' &&
+        typeof candidateVal === 'string' &&
+        recordedVal.includes(candidateVal)
+    ) {
+        match.matched++;
+        return true;
+    }
+
+    if (key === 'id' || key === 'name') {
+        if (
+            typeof recordedVal === 'string' &&
+            typeof candidateVal === 'string' &&
+            jaroWinkler(recordedVal, candidateVal) > 0.9
+        ) {
+            match.matched++;
+        }
+        return true;
+    }
+
+    return false;
+};
+
+const compareScalarProperty = (
+    key: string,
+    candidateVal: unknown,
+    recordedVal: unknown,
+    hasCandidateKey: boolean,
+    isPersonalNode: boolean,
+    match: CompareMatch,
+): void => {
+    if (
+        hasCandidateKey &&
+        comparePresentProperty(key, candidateVal, recordedVal, match)
+    ) {
+        return;
+    }
+
+    if (
+        (key === 'innerText' || key === 'outerText') &&
+        typeof candidateVal === 'undefined'
+    ) {
+        compareMissingTextProperty(
+            key,
+            candidateVal,
+            recordedVal,
+            isPersonalNode,
+            match,
+        );
+        return;
+    }
+
+    if (
+        isPersonalNode &&
+        nodeConfig.personalNodeIgnoreAttributes.includes(key)
+    ) {
+        if (key === 'innerText') {
+            match.innerTextFlag = true;
+            match.matched = match.matched + 1 + nodeConfig.innerTextWeight;
+        } else {
+            match.matched++;
+        }
+        return;
+    }
+
+    if (
+        getRuntimeConfig().enableForAllDomains &&
+        DOMAIN_URL_ATTRIBUTES.includes(key)
+    ) {
+        match.matched++;
+        return;
+    }
+
+    match.unmatched.push({
+        key,
+        compareNodeValues: candidateVal,
+        recordedNodeValues: recordedVal,
+    });
+};
+
+const isNestedObjectPair = (
+    compareNode: Record<string, unknown>,
+    recordedNode: Record<string, unknown>,
+    key: string,
+): boolean =>
+    hasOwn(compareNode, key) &&
+    recordedNode[key] !== null &&
+    compareNode[key] !== null &&
+    typeof recordedNode[key] === 'object' &&
+    typeof compareNode[key] === 'object';
 
 /**
  * Recursively compares two nodes (a candidate node and a recorded node) to determine if they match.
@@ -29,63 +258,19 @@ export const compareNodes = (
         innerChildNodes: 0,
     },
 ) => {
-    // Sum the number of child nodes to adjust the matching score later.
-    if (compareNode.hasOwnProperty('childNodes')) {
+    if (hasOwn(compareNode, 'childNodes')) {
         match.innerChildNodes =
             match.innerChildNodes + compareNode.childNodes.length;
     }
 
-    // Iterate over the properties of the recorded node to compare them with the candidate node.
     for (const key in recordedNode) {
-        /**
-         * Angular's View Encapsulation can generate dynamic HTML attributes prefixed with "_ng".
-         * These attributes need to be ignored during pattern matching for playback to be reliable.
-         * This logic can be extended for other frameworks like Vue.
-         */
-        let ignoreAttribute: boolean = false;
-        try {
-            for (const ignoreText of nodeConfig.ignoreDynamicAttributeText ||
-                []) {
-                if (typeof ignoreText !== 'string' || ignoreText.length === 0)
-                    continue; // Skip empty or invalid entries.
-                if (key.indexOf(ignoreText) !== -1) {
-                    ignoreAttribute = true;
-                    break;
-                }
-            }
-        } catch (_) {
-            /* Ignore errors during this check. */
-        }
-
-        if (ignoreAttribute === true) {
+        if (shouldIgnoreAttribute(key)) {
             continue;
         }
 
-        // Ignore attributes that are configured to be skipped.
-        if (
-            (
-                window as any
-            )?.udaSpecialNodes?.ignoreDuringCompare?.attributes?.indexOf?.(
-                key,
-            ) !== -1
-        ) {
-            continue;
-        } else if (
-            key.indexOf('_ngcontent') !== -1 ||
-            key.indexOf('jQuery') !== -1 ||
-            key.indexOf('__zone_symbol__') !== -1
-        ) {
-            continue;
-        } else {
-            match.count++;
-        }
+        match.count++;
 
-        // Recursively compare nested objects.
-        if (
-            compareNode.hasOwnProperty(key) &&
-            typeof recordedNode[key] === 'object' &&
-            typeof compareNode[key] === 'object'
-        ) {
+        if (isNestedObjectPair(compareNode, recordedNode, key)) {
             match.matched++;
             match = compareNodes(
                 compareNode[key],
@@ -93,163 +278,18 @@ export const compareNodes = (
                 isPersonalNode,
                 match,
             );
+            continue;
         }
-        // Recursively compare arrays of child nodes.
-        else if (
-            compareNode.hasOwnProperty(key) &&
-            Array.isArray(recordedNode[key]) &&
-            recordedNode[key].length > 0 &&
-            Array.isArray(compareNode[key]) &&
-            compareNode[key].length > 0
-        ) {
-            match.matched++;
-            if (compareNode.nodeName === 'select' && key === 'childNodes') {
-                continue; // Don't compare options of a select box in detail.
-            } else if (compareNode[key].length === recordedNode[key].length) {
-                match.matched++;
-                for (let i = 0; i < recordedNode[key].length; i++) {
-                    match = compareNodes(
-                        compareNode[key][i],
-                        recordedNode[key][i],
-                        isPersonalNode,
-                        match,
-                    );
-                }
-            }
-        }
-        // Special handling for class names to allow for minor differences.
-        else if (
-            (key === 'class' || key === 'className') &&
-            recordedNode.hasOwnProperty(key) &&
-            compareNode.hasOwnProperty(key)
-        ) {
-            // Clean up class names by removing dynamic or irrelevant classes.
-            compareNode[key] = compareNode[key]
-                .replace(' ng-star-inserted', '')
-                .replace('disabled', '')
-                .replace('writeInput', '')
-                .replace('undefined', '')
-                .trim();
-            recordedNode[key] = recordedNode[key]
-                .replace(' ng-star-inserted', '')
-                .replace('disabled', '')
-                .replace('writeInput', '')
-                .replace('undefined', '')
-                .trim();
-            if (compareNode[key] === recordedNode[key]) {
-                match.matched++;
-            } else {
-                // Use Jaro-Winkler distance for fuzzy matching of class names.
-                const weight = jaroWinkler(recordedNode[key], compareNode[key]);
-                if (weight > nodeConfig.JARO_WEIGHT_PERSONAL) {
-                    match.matched++;
-                } else {
-                    match.unmatched.push({
-                        key: key,
-                        compareNodeValues: compareNode[key],
-                        recordedNodeValues: recordedNode[key],
-                    });
-                }
-            }
-        }
-        // Give more weight to matching innerText.
-        else if (
-            key === 'innerText' &&
-            recordedNode.hasOwnProperty(key) &&
-            compareNode.hasOwnProperty(key) &&
-            String(compareNode[key]).trim().toLowerCase() ===
-                String(recordedNode[key]).trim().toLowerCase()
-        ) {
-            UDAConsoleLogger.info(compareNode[key].trim());
-            UDAConsoleLogger.info(recordedNode[key].trim());
-            match.innerTextFlag = true;
-            // Add the base match score plus a configured weight.
-            match.matched = match.matched + 1 + nodeConfig.innerTextWeight;
-        }
-        // Exact match for other properties.
-        else if (
-            compareNode.hasOwnProperty(key) &&
-            compareNode[key] === recordedNode[key]
-        ) {
-            match.matched++;
-        }
-        // Special case for 'href' attribute to allow for partial matches.
-        else if (
-            compareNode.hasOwnProperty(key) &&
-            compareNode[key] !== recordedNode[key] &&
-            key === 'href' &&
-            recordedNode[key].indexOf(compareNode[key]) !== -1
-        ) {
-            match.matched++;
-        }
-        // Fuzzy matching for 'id' and 'name' attributes.
-        else if (
-            compareNode.hasOwnProperty(key) &&
-            (key === 'id' || key === 'name') &&
-            compareNode[key] !== recordedNode[key]
-        ) {
-            const weight = jaroWinkler(recordedNode[key], compareNode[key]);
-            if (weight > 0.9) {
-                match.matched++;
-            }
-        }
-        // Handle cases where innerText or outerText might be empty or undefined.
-        else if (
-            (key === 'innerText' || key === 'outerText') &&
-            typeof compareNode[key] === 'undefined'
-        ) {
-            const trimmedRecordedNode = recordedNode[key].trim();
-            if (
-                trimmedRecordedNode === null ||
-                trimmedRecordedNode === '' ||
-                trimmedRecordedNode === 'null'
-            ) {
-                match.matched++;
-            } else if (
-                isPersonalNode &&
-                (trimmedRecordedNode === null ||
-                    trimmedRecordedNode === '' ||
-                    trimmedRecordedNode === 'null' ||
-                    compareNode[key] === undefined)
-            ) {
-                match.matched++;
-            } else {
-                match.unmatched.push({
-                    key: key,
-                    compareNodeValues: compareNode[key],
-                    recordedNodeValues: recordedNode[key],
-                });
-            }
-        }
-        // Special handling for "personal" nodes, ignoring certain attributes.
-        else if (
-            isPersonalNode &&
-            nodeConfig.personalNodeIgnoreAttributes.indexOf(key) !== -1
-        ) {
-            if (key === 'innerText') {
-                match.innerTextFlag = true;
-                match.matched = match.matched + 1 + nodeConfig.innerTextWeight;
-            } else {
-                match.matched++;
-            }
-        }
-        // Ignore URL-related properties if the "enableForAllDomains" flag is set.
-        else if (
-            window.UDAGlobalConfig.enableForAllDomains &&
-            (key === 'origin' ||
-                key === 'href' ||
-                key === 'host' ||
-                key === 'hostname' ||
-                key === 'search')
-        ) {
-            match.matched++;
-        } else {
-            match.unmatched.push({
-                key: key,
-                compareNodeValues: compareNode[key],
-                recordedNodeValues: recordedNode[key],
-            });
-        }
+
+        compareScalarProperty(
+            key,
+            compareNode[key],
+            recordedNode[key],
+            hasOwn(compareNode, key),
+            isPersonalNode,
+            match,
+        );
     }
+
     return match;
 };

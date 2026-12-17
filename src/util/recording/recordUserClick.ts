@@ -3,17 +3,169 @@
 // and then saves the relevant information for later playback.
 
 import { CONFIG } from '../../config';
-import { nodeConfig } from '../node/nodeConfig';
-import { getClickedInputLabels } from '../node/getClickedInputLabels';
-import { saveClickData } from './saveClickData';
-import { checkNodeValues } from '../node/checkNodeValues';
-import mapClickedElementToHtmlFormElement from '../recording/mapClickedElementToHtmlFormElement';
-import { addNotification } from '../notification/addNotification';
-import { translate } from '../translate/translation';
-import { UDAConsoleLogger, UDAErrorLogger } from '../error/';
-import { StorageUtil } from '../storage';
-import { clickableElementExists, trigger } from '../node';
+import { getRuntimeConfig } from '../../config/environment';
 import { setRecSequenceData, store } from '../../store';
+import { UDAConsoleLogger, UDAErrorLogger } from '../error/';
+import { clickableElementExists, trigger } from '../node';
+import { checkNodeValues } from '../node/checkNodeValues';
+import { getClickedInputLabels } from '../node/getClickedInputLabels';
+import { addNotification } from '../notification/addNotification';
+import { StorageUtil } from '../storage';
+import { translate } from '../translate/translation';
+import mapClickedElementToHtmlFormElement from '../recording/mapClickedElementToHtmlFormElement';
+import { saveClickData } from './saveClickData';
+
+const SPECIAL_DISPLAY_TEXTS: ReadonlyArray<readonly [string, string]> = [
+    ['textEditors', 'Text Editor'],
+    ['dropDowns', 'Drop Down'],
+    ['datePicker', 'Date Selector'],
+];
+
+interface RecordingTarget {
+    recordingNode: HTMLElement;
+    addIsPersonal: boolean;
+}
+
+const isClickDebounced = (): boolean =>
+    Boolean(
+        CONFIG.lastClickedTime &&
+        (CONFIG.lastClickedTime === Date.now() ||
+            CONFIG.lastClickedTime + 300 >= Date.now()),
+    );
+
+const isEligibleClickEvent = (
+    node: HTMLElement | null | undefined,
+    event: { isTrusted?: boolean },
+): node is HTMLElement => {
+    if (!node) {
+        return false;
+    }
+
+    const isRecording =
+        StorageUtil.getFromStore(CONFIG.RECORDING_SWITCH_KEY, true) == 'true';
+    if (!isRecording) {
+        return false;
+    }
+
+    if (node.isSameNode(window.clickedNode)) {
+        return false;
+    }
+
+    if (isClickDebounced()) {
+        return false;
+    }
+
+    return Boolean(event.isTrusted);
+};
+
+const shouldRecordClick = (
+    node: HTMLElement | null | undefined,
+    event: { isTrusted?: boolean },
+): RecordingTarget | null => {
+    if (!isEligibleClickEvent(node, event)) {
+        return null;
+    }
+
+    const closestParent = node.closest<HTMLElement>('[udaIgnoreChildren]');
+    const recordingNode = closestParent || node;
+    const addIsPersonal = Boolean(closestParent);
+
+    if (recordingNode.isSameNode(window.clickedNode)) {
+        return null;
+    }
+
+    if (
+        recordingNode.hasAttribute('udaIgnoreClick') ||
+        checkNodeValues(recordingNode, 'exclude') ||
+        clickableElementExists(recordingNode) ||
+        clickableElementExists(node)
+    ) {
+        return null;
+    }
+
+    return { recordingNode, addIsPersonal };
+};
+
+const buildClickMetadata = (
+    node: HTMLElement,
+    recordingNode: HTMLElement,
+    addIsPersonal: boolean,
+): { text: string; meta: Record<string, unknown> } => {
+    const meta: Record<string, unknown> = {};
+    let text: string = getClickedInputLabels(recordingNode);
+
+    if (addIsPersonal) {
+        meta.isPersonal = true;
+    }
+
+    if (getRuntimeConfig().enableNodeTypeSelection) {
+        const systemDetected = mapClickedElementToHtmlFormElement(node);
+        meta.systemDetected = systemDetected;
+        if (systemDetected.inputElement !== 'others') {
+            meta.selectedElement = systemDetected;
+        }
+    }
+
+    if (!text || text.length > 100 || !text.trim().length) {
+        meta.isPersonal = true;
+        text = recordingNode.nodeName;
+    }
+
+    if (checkNodeValues(recordingNode, 'iconNodes')) {
+        meta.isPersonal = true;
+    }
+
+    for (const [checkType, displayText] of SPECIAL_DISPLAY_TEXTS) {
+        if (checkNodeValues(recordingNode, checkType)) {
+            meta.displayText = displayText;
+        }
+    }
+
+    return { text, meta };
+};
+
+const persistRecordedClick = (
+    node: HTMLElement,
+    recordingNode: HTMLElement,
+    resp: unknown,
+): void => {
+    if (!window.udanSelectedNodes) {
+        window.udanSelectedNodes = [];
+    }
+    window.udanSelectedNodes.push(recordingNode);
+    if (!recordingNode.isSameNode(node)) {
+        window.udanSelectedNodes.push(node);
+    }
+
+    CONFIG.lastClickedTime = Date.now();
+
+    const activeRecordingData = StorageUtil.getFromStore(
+        CONFIG.RECORDING_SEQUENCE,
+        false,
+    ) as unknown[] | null;
+    if (activeRecordingData) {
+        activeRecordingData.push(resp);
+        StorageUtil.setToStore(
+            activeRecordingData,
+            CONFIG.RECORDING_SEQUENCE,
+            false,
+        );
+    } else {
+        StorageUtil.setToStore([resp], CONFIG.RECORDING_SEQUENCE, false);
+    }
+
+    const state = store.getState?.();
+    const curr = state?.recording?.recSequenceData || [];
+    store.dispatch(setRecSequenceData([...curr, resp]));
+    UDAConsoleLogger.info('SDK: Triggering updateRecordedData event', 3);
+    trigger('updateRecordedData', {});
+
+    addNotification(
+        translate('clickAdded'),
+        translate('clickAddedDescription'),
+        'success',
+    );
+};
 
 /**
  * Records a user click event on a given DOM node.
@@ -25,156 +177,25 @@ import { setRecSequenceData, store } from '../../store';
  * @returns A boolean indicating whether the click was processed (`true`) or ignored (`false`).
  */
 export const recordUserClick = async (node: any, event: any) => {
-    if (!node) return false;
-
-    // Check if recording is currently active.
-    const isRecording =
-        StorageUtil.getFromStore(CONFIG.RECORDING_SWITCH_KEY, true) == 'true';
-
-    if (!isRecording) {
-        return false; // If not recording, ignore the click.
-    }
-
-    // Prevent recording duplicate clicks on the same node in quick succession.
-    if (node.isSameNode(window.clickedNode)) {
+    const target = shouldRecordClick(node, event);
+    if (!target) {
         return false;
     }
 
-    // Debounce clicks to prevent multiple rapid recordings from a single user action.
-    if (
-        CONFIG.lastClickedTime &&
-        (CONFIG.lastClickedTime === Date.now() ||
-            CONFIG.lastClickedTime + 300 >= Date.now())
-    ) {
-        return false;
-    }
+    const { recordingNode, addIsPersonal } = target;
+    window.clickedNode = recordingNode;
 
-    // Only record trusted events (actual user interactions).
-    if (!event.isTrusted) {
-        return false;
-    }
+    const { text, meta } = buildClickMetadata(
+        node,
+        recordingNode,
+        addIsPersonal,
+    );
 
-    let recordingNode = node; // The node that will be recorded.
-    let addIsPersonal = false; // Flag to indicate if the node is a "personal" node.
-
-    // Check if the clicked node is a child of an element marked to ignore children.
-    const closestParent: any = node.closest('[udaIgnoreChildren]');
-    if (closestParent) {
-        recordingNode = closestParent; // Record the parent instead of the child.
-        addIsPersonal = true; // Mark as personal since it's a specific override.
-    }
-
-    // Prevent recording duplicate clicks on the same recording node.
-    if (recordingNode.isSameNode(window.clickedNode)) {
-        return false;
-    }
-
-    // Ignore clicks on nodes explicitly marked with 'udaIgnoreClick'.
-    if (recordingNode.hasAttribute('udaIgnoreClick')) {
-        return false;
-    }
-
-    // Ignore clicks on nodes that match exclusion criteria.
-    if (checkNodeValues(recordingNode, 'exclude')) {
-        return false;
-    }
-
-    // If the element is already considered clickable or recorded, do not re-record.
-    if (clickableElementExists(recordingNode) || clickableElementExists(node)) {
-        return false;
-    }
-
-    window.clickedNode = recordingNode; // Store the last recorded node to prevent immediate duplicates.
-
-    const meta: any = {}; // Metadata object for the recorded click.
-
-    // Get descriptive labels for the clicked input.
-    let _text = getClickedInputLabels(recordingNode);
-
-    if (addIsPersonal) {
-        meta.isPersonal = true;
-    }
-
-    // Add default system-detected HTML element type to metadata if enabled.
-    if (window.UDAGlobalConfig.enableNodeTypeSelection) {
-        meta.systemDetected = mapClickedElementToHtmlFormElement(node);
-        if (meta.systemDetected.inputElement !== 'others') {
-            meta.selectedElement = meta.systemDetected;
-        }
-    }
-
-    // If no text is found, or it's too long, or empty, mark as personal and use nodeName as text.
-    if (!_text || _text?.length > 100 || !_text?.trim()?.length) {
-        meta.isPersonal = true;
-        _text = recordingNode.nodeName;
-    }
-
-    // Add personal flag to icon elements.
-    if (checkNodeValues(recordingNode, 'iconNodes')) {
-        meta.isPersonal = true;
-    }
-
-    // Add specific display text for text editor elements.
-    if (checkNodeValues(recordingNode, 'textEditors')) {
-        meta.displayText = 'Text Editor';
-    }
-
-    // Add specific display text for dropdown elements.
-    if (checkNodeValues(recordingNode, 'dropDowns')) {
-        meta.displayText = 'Drop Down';
-    }
-
-    // Add specific display text for date selector elements.
-    if (checkNodeValues(recordingNode, 'datePicker')) {
-        meta.displayText = 'Date Selector';
-    }
-
-    // Save the processed click data.
-    const resp: any = await saveClickData(recordingNode, _text, meta);
+    const resp = await saveClickData(recordingNode, text, meta);
 
     if (resp) {
-        // Add the recorded node to a global list of selected nodes.
-        if (!window.udanSelectedNodes) {
-            window.udanSelectedNodes = [];
-        }
-        window.udanSelectedNodes.push(recordingNode);
-        if (!recordingNode.isSameNode(node)) {
-            window.udanSelectedNodes.push(node);
-        }
-
-        CONFIG.lastClickedTime = Date.now(); // Update the last clicked time for debouncing.
-
-        // Retrieve and update the active recording sequence in storage.
-        const activeRecordingData: any = StorageUtil.getFromStore(
-            CONFIG.RECORDING_SEQUENCE,
-            false,
-        );
-        if (activeRecordingData) {
-            activeRecordingData.push(resp);
-            StorageUtil.setToStore(
-                activeRecordingData,
-                CONFIG.RECORDING_SEQUENCE,
-                false,
-            );
-        } else {
-            StorageUtil.setToStore([resp], CONFIG.RECORDING_SEQUENCE, false);
-        }
-
-        // Update the Redux store with the new recording sequence data.
-        const state: any = (store as any).getState?.();
-        const curr = state?.recording?.recSequenceData || [];
-        (store as any).dispatch(setRecSequenceData([...curr, resp]));
-        UDAConsoleLogger.info('SDK: Triggering updateRecordedData event', 3);
-        trigger('updateRecordedData', {});
-
-        // Display a success notification.
-        addNotification(
-            translate('clickAdded'),
-            translate('clickAddedDescription'),
-            'success',
-        );
+        persistRecordedClick(node, recordingNode, resp);
     } else {
-        // Display an error notification if saving fails.
         addNotification(
             translate('clickAddError'),
             translate('clickAddErrorDescription'),

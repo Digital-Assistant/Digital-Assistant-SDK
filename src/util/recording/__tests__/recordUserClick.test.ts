@@ -180,4 +180,70 @@ describe('recordUserClick', () => {
             expect.objectContaining({ isPersonal: true }),
         );
     });
+
+    it('should populate systemDetected and selectedElement when enableNodeTypeSelection is true', async () => {
+        (window as any).UDAGlobalConfig = { enableNodeTypeSelection: true };
+        const detected = { inputElement: 'button', systemTag: 'button' };
+        (mapClickedElementToHtmlFormElement as jest.Mock).mockReturnValue(
+            detected,
+        );
+
+        await recordUserClick(node, event);
+
+        expect(saveClickData).toHaveBeenCalledWith(
+            node,
+            'Mocked Label',
+            expect.objectContaining({
+                systemDetected: detected,
+                selectedElement: detected,
+            }),
+        );
+    });
+
+    it('should work safely when window.UDAGlobalConfig is undefined', async () => {
+        delete (window as any).UDAGlobalConfig;
+
+        const result = await recordUserClick(node, event);
+
+        expect(result).toBe(true);
+        expect(saveClickData).toHaveBeenCalled();
+    });
+
+    it('should set isPersonal and displayText metadata for special widget types', async () => {
+        (checkNodeValues as jest.Mock).mockImplementation(
+            (_el: unknown, checkType: string) =>
+                checkType === 'iconNodes' || checkType === 'dropDowns',
+        );
+
+        await recordUserClick(node, event);
+
+        expect(saveClickData).toHaveBeenCalledWith(
+            node,
+            'Mocked Label',
+            expect.objectContaining({
+                isPersonal: true,
+                displayText: 'Drop Down',
+            }),
+        );
+    });
+
+    it('should initialize udanSelectedNodes and recording sequence when absent', async () => {
+        delete (window as any).udanSelectedNodes;
+        (StorageUtil.getFromStore as jest.Mock).mockImplementation(
+            (key: string) => {
+                if (key === CONFIG.RECORDING_SWITCH_KEY) return 'true';
+                return null;
+            },
+        );
+
+        const result = await recordUserClick(node, event);
+
+        expect(result).toBe(true);
+        expect((window as any).udanSelectedNodes).toEqual([node]);
+        expect(StorageUtil.setToStore).toHaveBeenCalledWith(
+            [{ id: 'test-click' }],
+            CONFIG.RECORDING_SEQUENCE,
+            false,
+        );
+    });
 });

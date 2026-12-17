@@ -4,7 +4,7 @@ import { matchAction } from '../matchAction';
 // Import and mock dependencies
 import { mapSelectedElementAction } from '../mapSelectedElementAction';
 import { invokeNextNode } from '../invokeNextNode';
-import { getSelectedRecordFromStore } from '../invokeNode';
+import { readSelectedRecordFromStore } from '../playbackStorage';
 import {
     checkNodeValues,
     nodeConfig,
@@ -20,7 +20,7 @@ import { matchLLMInputToNode } from '../matchLLMInputToNode';
 // Mock the dependencies
 jest.mock('../mapSelectedElementAction');
 jest.mock('../invokeNextNode');
-jest.mock('../invokeNode');
+jest.mock('../playbackStorage');
 jest.mock('../matchLLMInputToNode');
 jest.mock('../../node', () => ({
     ...jest.requireActual('../../node'), // Import and retain default exports
@@ -58,7 +58,7 @@ describe('matchAction', () => {
         jest.clearAllMocks();
 
         // Mock implementation details
-        (getSelectedRecordFromStore as jest.Mock).mockReturnValue({
+        (readSelectedRecordFromStore as jest.Mock).mockReturnValue({
             id: 'test-record',
         });
         (translate as jest.Mock).mockImplementation((key) => key); // Simple pass-through mock
@@ -100,8 +100,27 @@ describe('matchAction', () => {
         expect(removeToolTip).not.toHaveBeenCalled();
     });
 
+    it('should return safely when selectedNode.objectdata is not a string or missing', () => {
+        selectedNode.objectdata = { a: 1 };
+        expect(() =>
+            matchAction(node, selectedNode, selectedRecordingDetails),
+        ).not.toThrow();
+        expect(removeToolTip).not.toHaveBeenCalled();
+
+        selectedNode.objectdata = undefined;
+        expect(() =>
+            matchAction(node, selectedNode, selectedRecordingDetails),
+        ).not.toThrow();
+        expect(removeToolTip).not.toHaveBeenCalled();
+
+        expect(() =>
+            matchAction(node, undefined, selectedRecordingDetails),
+        ).not.toThrow();
+        expect(removeToolTip).not.toHaveBeenCalled();
+    });
+
     it('should throw an error if selectedNode.objectdata is not a valid JSON string', () => {
-        selectedNode.objectdata = { a: 1 }; // Not a string - will cause JSON.parse to throw
+        selectedNode.objectdata = '{invalid-json';
         expect(() =>
             matchAction(node, selectedNode, selectedRecordingDetails),
         ).toThrow();
@@ -112,7 +131,7 @@ describe('matchAction', () => {
         expect(removeToolTip).toHaveBeenCalledTimes(1);
         expect(simulateHover).toHaveBeenCalledWith(node);
         expect(simulateMouseLeave).toHaveBeenCalledWith(node);
-        expect(getSelectedRecordFromStore).toHaveBeenCalledTimes(1);
+        expect(readSelectedRecordFromStore).toHaveBeenCalledTimes(1);
     });
 
     it('should handle a standard button element', () => {
@@ -139,6 +158,35 @@ describe('matchAction', () => {
         selectedRecordingDetails.additionalParams.slowPlaybackTime = 5;
         matchAction(node, selectedNode, selectedRecordingDetails);
         expect(invokeNextNode).toHaveBeenCalledWith(node, 5000);
+    });
+
+    it('should prioritize meta.slowPlaybackTime over selectedRecordingDetails when slow replay is enabled', () => {
+        node = document.createElement('button');
+        (window as any).UDAGlobalConfig.enableSlowReplay = true;
+        selectedNode.objectdata = JSON.stringify({
+            meta: { slowPlaybackTime: '7' },
+        });
+        selectedRecordingDetails.additionalParams.slowPlaybackTime = 5;
+        matchAction(node, selectedNode, selectedRecordingDetails);
+        expect(invokeNextNode).toHaveBeenCalledWith(node, 7000);
+    });
+
+    it('should dispatch default handler for anchor tags', () => {
+        node = document.createElement('a');
+        matchAction(node, selectedNode, selectedRecordingDetails);
+        expect(addToolTip).toHaveBeenCalledWith(
+            node,
+            node,
+            selectedNode,
+            expect.any(Object),
+            false,
+            false,
+            false,
+            'highLightText',
+            false,
+            true,
+        );
+        expect(invokeNextNode).toHaveBeenCalledWith(node, 3000);
     });
 
     it('should handle a textarea and prevent next action', () => {
