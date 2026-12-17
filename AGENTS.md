@@ -19,6 +19,7 @@ This repo is indexed with codebase-memory-mcp (project: `home-kc-Projects-UDAN-D
 5. `get_architecture` — high-level orientation (packages, hotspots, clusters)
 
 Coverage notes (best-effort, from `index_status`):
+
 - `dist/`, `environments/`, `node_modules/`, `.git` are excluded by design — not indexed.
 - Fall back to grep for string literals, error messages, config values, and non-code files.
 - Absence from index warnings is NOT a completeness guarantee; grep inside flagged ranges when uncertain.
@@ -34,12 +35,18 @@ Run from repo root.
 - `npm test` — Jest (jsdom)
 - `npm run test:watch` — Jest watch mode
 - `npm run test:coverage` — Jest with coverage (text, lcov, json, html); fails below the coverage floor (85% lines)
+- `npm run test:contract` — OpenAPI contract tests against `test/contract/openapi.yaml` and the built bundle (run `npm run build` first)
+- `npm run test:browser` — Playwright Chromium suite against the built bundle (run `npm run build` first)
 - `npm run lint` — ESLint over `src/`, `test/` and `scripts/` (`.ts`, `.js`, `.mjs`); fails above 284 warnings (`--max-warnings`)
 - `npm run lint:workflows` — actionlint and zizmor (offline) over `.github/`; needs both binaries (versions in `ci.yml` `env`)
+- `npm run docs:lint` — `markdownlint-cli2` over gated Markdown pages (`docs:lint:all` checks all Markdown without failing)
 - `npm run format` — Prettier write over the whole tree, minus `.prettierignore` (Markdown and tool-written files)
 - `npm run format:check` — Prettier check (verify only, no writes), then `npm run lint`
 - `npm run typecheck` — `tsc --noEmit`
+- `npm run api:check` — emit declarations (`api:types`) and verify public API exports against `etc/digital-assistant-sdk.api.md`
+- `npm run api:update` — regenerate declarations and update `etc/digital-assistant-sdk.api.md` locally
 - `npm run check` — `format:check` (Prettier and lint) → `typecheck` → `test:coverage` (full local gate)
+- `npm run pack:check` — verify an `npm pack` tarball without rebuilding (`scripts/ci/pack-check.sh <package.tgz>`)
 - `npm run security` — `npm audit` gate: production deps at `high` + `critical` anywhere (dev-only toolchain advisories are reported but non-blocking)
 - `npm run clean` — remove `dist/`
 - `npm run env:generate` — generate `environments/<BUILD_ENV>.env` from env vars (`scripts/generate-env.mjs`, default `local`; `--force` to overwrite)
@@ -54,15 +61,15 @@ Entry point `src/index.ts` bootstraps everything and exposes the public surface:
 
 | Directory | Responsibility |
 |---|---|
-| `src/services/` | API layer + business logic: `apiClient` (axios + Keycloak interceptors), `hostAuthToken` (host-provided bearer: `setAuthToken`/`clearAuthToken`/`setAuthTokenRenewer`), `RecordService`, `SearchService`, `StepEditingService`, `AuthManager`, `TranslateService`, `ErrorLoggerService`, `trackingService`, `userService`, `UserVote` |
-| `src/store/` | Redux store + slices (`flow`, `recording`, `editableStepForm`, `user`, `validation`, `notification`) + selectors + `middleware/storageMiddleware`. Single exported `store` instance. `editingSlice` is deprecated and not mounted; use `editableStepFormSlice` |
-| `src/util/` | Framework-agnostic helpers. Core DOM-matching engine under `util/node/` (`checkNode`, `searchNodes`, `isClickableNode`, `getClickedInputLabels`, `events`, `getNodeInfo`, …); `util/browser/`, `util/screen/`, `util/storage/` (`StorageUtil`), `util/translate/` (i18n), `util/playback/` (PlaybackService, `playbackStorage`, `matchAction`, one handler per element type in `util/playback/handlers/`), `util/recording/` (incl. `recordingLifecycle`: `startRecording`/`cancelRecording`), `util/user/` (session flow, ends in `sessionCoordinator`), `util/validation/` |
+| `src/services/` | API layer + business logic: `apiClient` (axios + Keycloak interceptors), `hostAuthToken` (host-provided bearer: `setAuthToken`/`clearAuthToken`/`setAuthTokenRenewer`), `clientHeaders`, `serverNotices`, `RecordService` (HTTP methods + re-exports `recordingLifecycle`), `SearchService`, `StepEditingService`, `StepEditingWorkflow`, `AuthManager`, `TranslateService`, `ErrorLoggerService`, `trackingService`, `userService`, `UserVote` |
+| `src/store/` | Redux store (`combineReducers` + inferred `RootState`) + slices (`flow`, `recording`, `editableStepForm`, `user`, `validation`, `notification`) + selectors + `middleware/storageMiddleware`. Single exported `store` instance. `editingSlice` is `@deprecated` and not mounted; use `editableStepFormSlice` |
+| `src/util/` | Framework-agnostic helpers. Core DOM-matching engine under `util/node/` (`checkNode`, `searchNodes`, `isClickableNode`, `getClickedInputLabels`, `events`, `getNodeInfo`, …); `util/browser/`, `util/screen/`, `util/storage/` (`StorageUtil`, `storageHelper`), `util/translate/` (i18n), `util/playback/` (`PlaybackService`, `playbackStorage`, `matchAction`, one handler per element type in `util/playback/handlers/`), `util/recording/` (`recordingLifecycle`: `startRecording`/`cancelRecording`), `util/user/` (acyclic session chain ending in `sessionCoordinator`), `util/validation/` |
 | `src/config/` | `AppConfig`, `CustomConfig`, `environment.ts` (runtime TEST/PROD resolver for the backend, token, LLM and Keycloak URLs), `constants.ts` (incl. `Environment`, `enableNodeTypeSelection`), `endpoints.ts` |
 | `src/models/` | `AuthData`, `CSPData`, `UDASessionData`, plus tolerant-reader types for Server data: `RecordedObjectData` (parsed `objectdata`) and `RecordingModels` (sequences, steps, statuses, click tracking). Every field is optional and unknown fields pass through |
 | `src/types/` | Global ambient type declarations (`domjson.d.ts`) |
 | `artefacts/` | Untracked scratch space for agents and developers (plans, handoff notes, reports). Gitignored in full — never commit its contents or link to it from tracked files |
 
-Known hotspots (high fan-in — treat changes here as risky): `store/middleware/storageMiddleware` (saves every persisted slice after each action; replaced the per-slice `saveStateToStorage` calls), `services/userService.getUserId`, `util/node/events.trigger`, `services/apiClient.ApiClient.post`, `util/translate/translate`, `util/storage` (`StorageUtil`/`get`/`getBrowserAPI`), `util/translate/translation`.
+Known hotspots (high fan-in — treat changes here as risky): `store/middleware/storageMiddleware` (saves every persisted slice after each action; replaced the per-slice `saveStateToStorage` calls), `services/userService.getUserId`, `util/node/events.trigger`, `services/apiClient.ApiClient.post`, `util/translate/translation.translate`, `util/storage` (`StorageUtil.get`/`StorageUtil.setToStore`/`detect.getBrowserAPI`), `util/playback/playbackStorage` (`readSelectedRecordFromStore`/`getSelectedRecordFromStore`), `util/playback/matchAction`.
 
 ## 5. Build & Environment Matrix
 
@@ -81,8 +88,9 @@ Known hotspots (high fan-in — treat changes here as risky): `store/middleware/
 - **Naming**: file names are camelCase (`apiClient.ts`, `trackingService.ts`); a file whose main export is a class or a PascalCase object is PascalCase and named after it (`AuthManager.ts`, `AppConfig.ts`). Redux slices are `<domain>Slice.ts`; a test is `<module>.test.ts` in the `__tests__/` beside it. Classes, interfaces and types are PascalCase with no `I` prefix; functions and variables are camelCase; module constants are UPPER_SNAKE_CASE (`DEFAULT_ENVIRONMENT`). Older exceptions stay as they are: `util/error/error-log.ts`, and PascalCase files that export functions (`RecordService.ts`, `SearchService.ts`, `StepEditingService.ts`, `StepEditingWorkflow.ts`, `UserVote.ts`, `KeycloakStore.ts`); new files follow the rule.
 - **TypeScript**: `strict: true`. Prefer interfaces; `allowJs` is on, so some `.js` exists. Avoid `any` except at deliberate boundaries (DOM/extension interop, e.g. `(window as any)`).
 - **Testing**: unit tests colocated in `src/**/__tests__/*.test.ts` (see Testing Conventions).
-- **Redux**: per-domain slices in `src/store/slices/`, exported barrel `index.ts`, colocated selectors. Async via redux-thunk. The `recording`, `editableStepForm`, `flow` and `validation` slices persist through `store/middleware/storageMiddleware`; slices read their start state with the load helpers in `util/storage`.
-- **Services**: `RecordService` and `StepEditingService` export standalone functions (not classes) re-exported from `services/index.ts`; aliased names avoid collisions with Redux action names (e.g. `updateStepNameService`, `updateCustomMetadataService`).
+- **Redux**: per-domain slices in `src/store/slices/`, exported barrel `index.ts`, colocated selectors. Async via redux-thunk. Slice reducers stay pure: `recording`, `editableStepForm`, `flow` and `validation` persist through `store/middleware/storageMiddleware` (`PERSISTED_SLICE_STORAGE_KEYS`), and slices read their start state with `loadFromStorage` (`util/storage/storageHelper.ts`) or `StorageUtil` ([ADR 0005](docs/adr/0005-redux-store-and-storage-middleware.md)). `editingSlice` is `@deprecated` and unmounted from `store`.
+- **Services**: `RecordService` and `StepEditingService` export standalone functions (not classes) re-exported from `services/index.ts`; aliased names avoid collisions with Redux action names (e.g. `updateStepNameService`, `updateCustomMetadataService`). `RecordService` has no DOM/window access and re-exports `startRecording`/`cancelRecording` from `util/recording/recordingLifecycle`.
+- **Acyclic module boundaries**: internal modules import from leaf files instead of root or directory barrels (`../util`, `../services`, `./index`) to avoid circular dependencies ([ADR 0006](docs/adr/0006-acyclic-module-boundaries.md)). The `util/user/` session chain ends in `sessionCoordinator`.
 - **Event handling**: DOM-level event emitter pattern in `util/node/events` — central trigger for node interactions.
 - **i18n**: all UI strings go through `translate` (from `util/translate/translation`), never hardcoded.
 
@@ -125,7 +133,7 @@ Standard change loop:
    npx jest src/config/__tests__/environment.test.ts    # one test file
    ```
 
-5. Run `npm run build` to confirm the bundle compiles.
+5. Run `npm run build` to confirm the bundle compiles, then run `npm run api:check`, `npm run test:contract`, and `npm run test:browser` (update `etc/digital-assistant-sdk.api.md` with `npm run api:update` when public exports intentionally change).
 6. Public API changes ship through the release pipeline — `dist/` is built in CI and never committed (see § 7).
 
 Definition of done: when a change alters a public interface, observable behaviour, the architecture or a decision, update the affected documentation (`docs/`, `USAGE.md`, this file) and the decision records in `docs/adr/` in the same change set.
@@ -137,13 +145,13 @@ Docs: follow `docs/STYLE_GUIDE.md`; decisions of record are in `docs/adr/` (rule
 ## 10. Testing Conventions
 
 - **Discovery**: `testMatch` = `**/src/**/__tests__/**/*.[jt]s?(x)` and `**/src/**/?(*.)+(spec|test).[jt]s?(x)`. Tests live next to the code they cover, inside `__tests__/`.
-- **Environment**: `testEnvironment: 'jsdom'`. DOM APIs (`window`, `document`, `Element`) are available but minimal — polyfill in tests when needed.
+- **Environment**: `testEnvironment: '<rootDir>/test/jsdom-environment.js'` (custom jsdom environment in `jest.config.ts`). DOM APIs (`window`, `document`, `Element`) are available but minimal — polyfill in tests when needed.
 - **Setup**: `test/setup.ts` runs before all suites. It globally mocks `winston` (prevents ESM/CJS parsing errors + keeps output clean) and `parse-domain` (ESM-only), seeds `window.UDAGlobalConfig`/`udaSpecialNodes`, and polyfills `Element.prototype.scrollTo`. Do not remove these mocks — they are load-bearing.
 - **External mocks**: `__mocks__/sweetalert2.ts` stubs browser alert UI for tests.
 - **Mocking libraries**: use `axios-mock-adapter` for `apiClient`/axios HTTP, `redux-mock-store` for testing thunks and slice flows without a real store.
 - **Pattern**: one `describe` block per unit, focused `it` cases with arrange/act/assert; export-only functions (RecordService, StepEditingService) are tested via their public names — use the aliased exports where they differ from action names.
 - **Coverage**: default off; run `npm run test:coverage` for reports (text/lcov/json/html). The floor is 85% lines.
-- **Playback handlers**: each element type has a handler in `src/util/playback/handlers/` with its own test in `handlers/__tests__/`. `matchAction` picks the handler by tag name.
+- **Playback storage and handlers**: `util/playback/playbackStorage.ts` exposes synchronous `readSelectedRecordFromStore` for internal playback callers and `async getSelectedRecordFromStore` for the public API. Each element type has a handler in `src/util/playback/handlers/` with its own test in `handlers/__tests__/`. `matchAction` picks the handler by tag name.
 - **Contract and browser tests**: `npm run test:contract` checks the built bundle against `test/contract/openapi.yaml`, including unknown and omitted optional Server fields. `npm run test:browser` runs the built bundle in Playwright Chromium (needs `npm run build` first). Never skip, delete or weaken an assertion in either suite.
 
 ## 11. CI, Commit Conventions & Release Lifecycle
@@ -151,6 +159,7 @@ Docs: follow `docs/STYLE_GUIDE.md`; decisions of record are in `docs/adr/` (rule
 **Commit format:** all commits MUST follow the Conventional Commits specification
 (`<type>(<scope>): <description>`). Release Please derives versions and the `CHANGELOG.md`
 from these prefixes:
+
 - `feat:` → MINOR bump
 - `fix:` → PATCH bump
 - `feat!:` / `fix!:` → MAJOR bump (breaking change)
@@ -169,6 +178,7 @@ locally; a hook skips a missing binary and says so. CI is the gate. Never commit
 fix what the hook reports.
 
 **Branch strategy** (`feature → dev → main`):
+
 - All work happens on feature branches and is PR'd into `dev`. Never commit directly to `dev` or `main`.
 - `dev` is the integration branch — all feature/fix work lands here first.
 - `main` is production and contains only released code; it accepts PRs **only from `dev`** (plus automated `release-please--*` release PRs).
@@ -185,7 +195,10 @@ fix what the hook reports.
 | `npm run typecheck` | CI / `verify` | **Blocking** |
 | `npm run format:check` | CI / `verify` | **Blocking** |
 | `npm run lint` | CI / `verify` | **Blocking** (legacy debt reported as warnings) |
+| `npm run api:check` | CI / `verify` | **Blocking** (public API matches `etc/digital-assistant-sdk.api.md`) |
 | `npm test` | CI / `verify` | **Blocking** |
+| `npm run test:browser` | CI / `browser-tests` | **Blocking** |
+| `npm run test:contract` | CI / `contract-tests` | **Blocking** |
 | `npm run build` | CI / `verify` (after `env:generate`) | **Blocking** |
 | `check-build-env.mjs` | CI / `verify` (after build); Release / `pack` (before pack) | **Blocking** for secrets; empty PROD URLs block PRs into `main`, pushes to `main` and publish, warn elsewhere |
 | `scripts/ci/pack-check.sh` | CI / `pack` (artifact `sdk-tarball`); Release / `pack` (before attach and stage) | **Blocking**; same URL strictness as `check-build-env.mjs` |

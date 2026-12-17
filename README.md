@@ -12,16 +12,28 @@ Requires Node.js 22+.
 ```bash
 npm ci
 cp environments/local.env.example environments/local.env   # fill in values
-npm run check   # format check, type check, tests
-npm run lint
-npm run build   # output in dist/ (not committed)
+npm run check          # Prettier, ESLint, tsc, and Jest with 85% line coverage floor
+npm run api:check      # check public exports against etc/digital-assistant-sdk.api.md
+npm run build          # output in dist/ (not committed)
+npm run test:contract  # check built bundle against test/contract/openapi.yaml
+npm run test:browser   # run Playwright Chromium suite against built bundle
+npm run docs:lint      # lint gated Markdown documentation
 ```
 
-See [`AGENTS.md`](AGENTS.md) for the full command list, architecture, and conventions.
+Run `npm run pack:check <package.tgz>` to verify an `npm pack` tarball without rebuilding.
+
+Quality baselines are tracked in [`docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json`](docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json) (ESLint cap: 284 warnings) and [`jest.config.ts`](jest.config.ts) (85% line coverage floor).
+
+## Architecture and documentation
+
+- [`AGENTS.md`](AGENTS.md): full command list, architecture map, conventions, and quality rules.
+- [`docs/README.md`](docs/README.md): documentation index and authoring guides.
+- [`docs/architecture/overview.md`](docs/architecture/overview.md): components, data stores, state persistence, session flow, and playback handlers.
+- [`docs/adr/README.md`](docs/adr/README.md): architecture decision records.
 
 ## Using the SDK
 
-- [`USAGE.md`](USAGE.md): installing, the runtime keys (`environment`, `apiBaseUrl`, `realm`, ...), precedence, the host-page script tags and load order, and the `UDASdkReady` rule for pages that talk to the browser extension.
+- [`USAGE.md`](USAGE.md): installing, the runtime keys (`environment`, `apiBaseUrl`, `realm`, ...), precedence, deprecated `editingSlice`, tolerant-reader models, host-page script tags, and the `UDASdkReady` rule for pages that talk to the browser extension.
 - [`sample/index.html`](sample/index.html): a runnable host page.
 - The Chrome extension that embeds this SDK lives in the `Digital_Assistant_Client` repository; its README explains how TEST and PROD are chosen at runtime.
 

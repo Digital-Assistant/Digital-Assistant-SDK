@@ -78,7 +78,7 @@ and saves that slice under its own storage key. It skips `pending` and `rejected
 
 The slices no longer call `saveStateToStorage` themselves. A slice reads its start state with the load helpers in
 `src/util/storage/`. The `editableStepForm` slice replaces the older `editing` slice. The store does not mount
-`editingSlice`, and its exports carry `@deprecated`.
+`editingSlice`, and its exports carry `@deprecated` ([ADR 0005](../adr/0005-redux-store-and-storage-middleware.md)).
 
 ## Session flow
 
@@ -95,7 +95,7 @@ flowchart LR
 `sessionCoordinator` builds the `UDA*` session events and delivers them. It sends a message to the active tab in an
 extension, and dispatches a DOM event in a web page. It imports no other session module, so the chain cannot loop.
 
-Other modules import from leaf files, not from barrels. For example, `apiClient` imports `util/node/events`, and
+Other modules import from leaf files, not from barrels ([ADR 0006](../adr/0006-acyclic-module-boundaries.md)). For example, `apiClient` imports `util/node/events`, and
 `initSpecialNodes` imports `services/SearchService`. Barrel imports caused the old import cycles between services and
 utils.
 
@@ -114,7 +114,8 @@ flowchart TD
 - **Recording.** `util/recording/recordingLifecycle.ts` owns `startRecording` and `cancelRecording`. It sets the
   recording flags and attaches the click listeners. `RecordService` re-exports both functions.
 - **Playback storage.** `util/playback/playbackStorage.ts` reads the selected recording from storage and marks a step
-  as completed. Playback modules use it instead of reading storage keys themselves.
+  as completed. Internal playback callers call synchronous `readSelectedRecordFromStore`, while the public API preserves
+  `async getSelectedRecordFromStore`.
 - **Playback handlers.** `matchAction` finds the live element, then picks one handler by tag name from
   `util/playback/handlers/`. Each handler shows a tooltip. The button, span, submit and default handlers also click
   the element after the step delay. Input, textarea and select handlers wait for the user.

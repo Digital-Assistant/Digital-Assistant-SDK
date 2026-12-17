@@ -347,6 +347,7 @@ export class RecordingComponent implements OnInit, OnDestroy {
 ## Available Actions
 
 ### User Actions
+
 - `setUserData(userData)`
 - `setAuthenticated(boolean)`
 - `setKeycloakSessionData(data)`
@@ -355,6 +356,7 @@ export class RecordingComponent implements OnInit, OnDestroy {
 - `clearUserData()`
 
 ### Recording Actions
+
 - `setIsRecording(boolean)`
 - `setIsPlaying(string)`
 - `setManualPlay(string)`
@@ -367,6 +369,7 @@ export class RecordingComponent implements OnInit, OnDestroy {
 - `resetRecordingState()`
 
 ### Flow Actions
+
 - `setSearchKeyword(keyword)`
 - `setSearchResults(results)`
 - `appendSearchResults(results)`
@@ -392,8 +395,9 @@ export class RecordingComponent implements OnInit, OnDestroy {
 - `resetValidationState()`
 
 ### Validation Actions
-- `startValidation(recordingId)`
-- `markValidationCompleted()`
+
+- `startGlobalValidation(recordingId)`
+- `markGlobalValidationCompleted()`
 - `resetValidationState()`
 
 ## API Client Usage
@@ -470,6 +474,7 @@ customClient.updateHeaders({ 'X-New-Header': 'new-value' });
 ### Authentication Token Management
 
 The API client automatically:
+
 - Attaches `Authorization: Bearer <token>` header to all requests
 - Prioritizes tokens in this order:
   1. the token the host passed with `setAuthToken` (see below), while it is valid
@@ -714,4 +719,22 @@ interface UserProfile {
 
 const response: ApiResponse<UserProfile> = await apiClient.get('/api/user/profile');
 const user: UserProfile = response.data;
+```
+
+### Tolerant-reader Server models
+
+The SDK exports OpenAPI-aligned models in `src/models/RecordingModels.ts` and `src/models/RecordedObjectData.ts`:
+`SequenceList`, `UserClickNode`, `SequenceVote`, `ClickTrackRequest`, `StatusRecord`, `FinalSaveSequenceResult`, and
+`RecordedObjectData`.
+
+Every field on these interfaces is optional, and each type carries `[key: string]: unknown`. A newer Server can add
+new properties or omit optional ones without breaking older SDK consumers.
+
+```typescript
+import type { SequenceList, UserClickNode, RecordedObjectData } from '@udan/digital-assistant-sdk';
+
+const sequence: SequenceList = {
+    name: 'Checkout flow',
+    userclicknodesSet: [] as UserClickNode[],
+};
 ```
