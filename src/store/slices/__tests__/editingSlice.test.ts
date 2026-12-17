@@ -50,6 +50,7 @@ describe('editingSlice', () => {
         jest.resetModules(); // Clear module cache
         localStorageMock.clear(); // Clear localStorage mock state
         localStorageMock.getItem.mockClear();
+        localStorageMock.setItem.mockClear();
         consoleErrorSpy.mockClear();
 
         if (throwErrorOnLoad) {
@@ -116,10 +117,7 @@ describe('editingSlice', () => {
         );
     });
 
-    it('should handle localStorage errors gracefully when saving state', () => {
-        localStorageMock.setItem.mockImplementation(() => {
-            throw new Error('localStorage write error');
-        });
+    it('should keep reducers pure without calling localStorage.setItem directly', () => {
         const state = reducer(
             defaultInitialState,
             startEditingStep({
@@ -128,11 +126,7 @@ describe('editingSlice', () => {
                 editingStepData: {},
             }),
         );
-        expect(consoleErrorSpy).toHaveBeenCalledWith(
-            'Error saving editingState to storage:',
-            expect.any(Error),
-        );
-        // State should still be updated even if saving fails
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
         expect(state.recordingId).toBe(1);
     });
 
@@ -154,10 +148,7 @@ describe('editingSlice', () => {
             startEditingStep(actionPayload),
         );
         expect(newState).toEqual(expectedState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'editingState',
-            JSON.stringify(expectedState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle cancelEditingStep', () => {
@@ -170,10 +161,7 @@ describe('editingSlice', () => {
         };
         const newState = reducer(currentState, cancelEditingStep());
         expect(newState).toEqual(defaultInitialState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'editingState',
-            JSON.stringify(defaultInitialState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle startValidation', () => {
@@ -190,10 +178,7 @@ describe('editingSlice', () => {
         };
         const newState = reducer(currentState, startValidation());
         expect(newState).toEqual(expectedState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'editingState',
-            JSON.stringify(expectedState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle markValidationCompleted', () => {
@@ -210,10 +195,7 @@ describe('editingSlice', () => {
         };
         const newState = reducer(currentState, markValidationCompleted());
         expect(newState).toEqual(expectedState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'editingState',
-            JSON.stringify(expectedState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle resetValidationState', () => {
@@ -226,9 +208,6 @@ describe('editingSlice', () => {
         };
         const newState = reducer(currentState, resetValidationState());
         expect(newState).toEqual(defaultInitialState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'editingState',
-            JSON.stringify(defaultInitialState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 });

@@ -652,4 +652,335 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
             }
         },
     );
+
+    await t.test(
+        '7. Decomposed playback handlers show a tooltip and click only where expected',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({
+                        enableAISearch: false,
+                        enableNodeTypeSelection: false,
+                    });
+
+                    const lab = document.createElement('div');
+                    lab.id = 'handler-lab';
+                    lab.innerHTML = `
+                        <button id="h-button" type="button">Pay now</button>
+                        <button id="h-calendar" type="button" aria-label="Open calendar">Cal</button>
+                        <span id="h-span">Plain span</span>
+                        <div><div><span id="h-select2" class="select2-selection">Pick</span></div></div>
+                        <div><textarea id="h-textarea"></textarea></div>
+                        <select id="h-select"><option value="a">A</option></select>
+                        <input id="h-text" type="text" />
+                        <input id="h-submit" type="submit" value="Send" />
+                        <div id="h-default">Default node</div>
+                    `;
+                    document.body.appendChild(lab);
+
+                    const clicked = new Set();
+                    window.__handlerClicked = clicked;
+                    for (const el of lab.querySelectorAll('[id^="h-"]')) {
+                        el.addEventListener('click', () => clicked.add(el.id));
+                    }
+
+                    const tooltipText = () =>
+                        document
+                            .getElementById('udan-react-root')
+                            ?.shadowRoot?.getElementById('uda-tooltip')
+                            ?.textContent ?? null;
+
+                    const recorded = (nodeName) => ({
+                        objectdata: JSON.stringify({
+                            meta: { slowPlaybackTime: '1' },
+                            node: { nodeName },
+                        }),
+                    });
+
+                    const ids = [
+                        'h-button',
+                        'h-calendar',
+                        'h-span',
+                        'h-select2',
+                        'h-textarea',
+                        'h-select',
+                        'h-text',
+                        'h-submit',
+                        'h-default',
+                    ];
+                    const tooltips = {};
+                    for (const id of ids) {
+                        const node = document.getElementById(id);
+                        sdk.matchAction(node, recorded(node.nodeName), {});
+                        tooltips[id] = tooltipText();
+                    }
+                    return {
+                        tooltips,
+                        highlight: sdk.translate('highLightText'),
+                        playNextAction: sdk.CONFIG.playNextAction,
+                    };
+                });
+
+                for (const [id, text] of Object.entries(outcome.tooltips)) {
+                    assert.notEqual(text, null, `No tooltip for #${id}`);
+                }
+                // Button, span, submit and default nodes use the highlight text
+                for (const id of [
+                    'h-button',
+                    'h-span',
+                    'h-submit',
+                    'h-default',
+                ]) {
+                    assert.ok(
+                        outcome.tooltips[id].includes(outcome.highlight),
+                        `#${id} tooltip is "${outcome.tooltips[id]}"`,
+                    );
+                }
+                // Textarea, select and text input wait for the user
+                for (const id of ['h-textarea', 'h-select', 'h-text']) {
+                    assert.ok(
+                        !outcome.tooltips[id].includes(outcome.highlight),
+                        `#${id} should not auto-advance`,
+                    );
+                }
+                assert.equal(outcome.playNextAction, false);
+
+                const autoClicked = [
+                    'h-button',
+                    'h-span',
+                    'h-submit',
+                    'h-default',
+                ];
+                await page.waitForFunction(
+                    (ids) => ids.every((id) => window.__handlerClicked.has(id)),
+                    autoClicked,
+                );
+                // The 1s timers for every node have fired by now
+                await page.waitForTimeout(300);
+                const clicked = await page.evaluate(() =>
+                    [...window.__handlerClicked].sort(),
+                );
+                assert.deepEqual(clicked, [...autoClicked].sort());
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '8. AI search fills inputs, textarea, select and checkbox through matchAction',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableAISearch: true });
+
+                    const lab = document.createElement('div');
+                    lab.innerHTML = `
+                        <input id="ai-name" type="text" />
+                        <input id="ai-phone" type="tel" />
+                        <div><textarea id="ai-notes"></textarea></div>
+                        <select id="ai-plan"><option value="free">Free</option><option value="pro">Pro</option></select>
+                        <input id="ai-terms-yes" name="terms" type="checkbox" value="yes" />
+                        <input id="ai-terms-no" name="terms" type="checkbox" value="no" />
+                    `;
+                    document.body.appendChild(lab);
+
+                    const events = [];
+                    for (const id of ['ai-name', 'ai-notes', 'ai-plan']) {
+                        const el = document.getElementById(id);
+                        el.addEventListener('input', () =>
+                            events.push(`input:${id}`),
+                        );
+                        el.addEventListener('change', () =>
+                            events.push(`change:${id}`),
+                        );
+                    }
+
+                    const rows = [
+                        ['ai-name', 'full_name', 'Ada Lovelace', 'True'],
+                        ['ai-phone', 'phone', '+1 555 0100', 'true'],
+                        ['ai-notes', 'notes', 'Line one\nLine two', 'True'],
+                        ['ai-plan', 'plan', 'pro', 'True'],
+                        ['ai-terms-yes', 'terms', 'yes', 'True'],
+                    ];
+                    const selectedRecordingDetails = {
+                        // Server fields this SDK does not know are tolerated
+                        futureField: { nested: true },
+                        matchedRecording: {
+                            futureField: 1,
+                            inputValues: rows.map(
+                                ([, Input, InputValue, found]) => ({
+                                    Input,
+                                    InputValue,
+                                    found,
+                                    confidence: 0.9,
+                                }),
+                            ),
+                        },
+                    };
+
+                    for (const [id, inputType] of rows) {
+                        const node = document.getElementById(id);
+                        sdk.matchAction(
+                            node,
+                            {
+                                objectdata: JSON.stringify({
+                                    meta: {
+                                        inputType,
+                                        slowPlaybackTime: '60',
+                                    },
+                                    node: { nodeName: node.nodeName },
+                                }),
+                            },
+                            selectedRecordingDetails,
+                        );
+                    }
+                    sdk.removeToolTip();
+                    const value = (id) => document.getElementById(id).value;
+                    return {
+                        name: value('ai-name'),
+                        phone: value('ai-phone'),
+                        notes: value('ai-notes'),
+                        plan: value('ai-plan'),
+                        termsYes:
+                            document.getElementById('ai-terms-yes').checked,
+                        termsNo: document.getElementById('ai-terms-no').checked,
+                        events,
+                    };
+                });
+
+                assert.equal(outcome.name, 'Ada Lovelace');
+                assert.equal(outcome.phone, '+1 555 0100');
+                assert.equal(outcome.notes, 'Line one\nLine two');
+                assert.equal(outcome.plan, 'pro');
+                assert.equal(outcome.termsYes, true);
+                assert.equal(outcome.termsNo, false);
+                for (const id of ['ai-name', 'ai-notes']) {
+                    assert.ok(outcome.events.includes(`input:${id}`));
+                    assert.ok(outcome.events.includes(`change:${id}`));
+                }
+                assert.ok(outcome.events.includes('change:ai-plan'));
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test('9. Emits and handles UDA* custom DOM events', async () => {
+        const { context, page, pageErrors, consoleErrors } = await setupSdkPage(
+            browser,
+            fixture,
+        );
+        try {
+            const outcome = await page.evaluate(async () => {
+                const sdk = window.__sdk;
+                const seen = [];
+                const record = (type) =>
+                    document.addEventListener(type, (event) =>
+                        seen.push({ type, detail: event.detail ?? null }),
+                    );
+                for (const type of [
+                    'UDAPlayNext',
+                    'UDAFutureEvent',
+                    'UDAGetNewToken',
+                ]) {
+                    record(type);
+                }
+                let configUpdates = 0;
+                window.addEventListener('UDAConfigUpdated', () => {
+                    configUpdates += 1;
+                });
+
+                // trigger/on/off/once carry detail and honour removal
+                const onceHits = [];
+                sdk.once('UDAFutureEvent', (event) =>
+                    onceHits.push(event.detail),
+                );
+                const onHits = [];
+                const onListener = (event) => onHits.push(event.detail);
+                sdk.on('UDAFutureEvent', onListener);
+                sdk.trigger('UDAFutureEvent', {
+                    detail: { id: 1, extra: ['unknown', 'fields'] },
+                });
+                sdk.trigger('UDAFutureEvent', { detail: { id: 2 } });
+                sdk.off('UDAFutureEvent', onListener);
+                sdk.trigger('UDAFutureEvent', { detail: { id: 3 } });
+
+                // AppConfig announces a configuration update on window
+                sdk.AppConfig({ enableSlowReplay: true });
+
+                // A played button advances the playback after its click
+                sdk.StorageUtil.setToStore(
+                    'on',
+                    sdk.CONFIG.RECORDING_IS_PLAYING,
+                    true,
+                );
+                const button = document.createElement('button');
+                button.id = 'event-button';
+                button.textContent = 'Advance';
+                document.body.appendChild(button);
+                sdk.matchAction(
+                    button,
+                    {
+                        objectdata: JSON.stringify({
+                            meta: { slowPlaybackTime: '1' },
+                            node: { nodeName: 'BUTTON' },
+                        }),
+                    },
+                    {},
+                );
+                await new Promise((resolve) =>
+                    document.addEventListener('UDAPlayNext', resolve, {
+                        once: true,
+                    }),
+                );
+                sdk.StorageUtil.setToStore(
+                    'off',
+                    sdk.CONFIG.RECORDING_IS_PLAYING,
+                    true,
+                );
+                sdk.removeToolTip();
+
+                return {
+                    seen,
+                    configUpdates,
+                    onHits,
+                    onceHits,
+                };
+            });
+
+            assert.deepEqual(outcome.onceHits, [
+                { id: 1, extra: ['unknown', 'fields'] },
+            ]);
+            assert.deepEqual(outcome.onHits, [
+                { id: 1, extra: ['unknown', 'fields'] },
+                { id: 2 },
+            ]);
+            assert.ok(outcome.configUpdates >= 1);
+            const types = outcome.seen.map((entry) => entry.type);
+            assert.equal(
+                types.filter((type) => type === 'UDAFutureEvent').length,
+                3,
+            );
+            assert.ok(types.includes('UDAPlayNext'));
+            const playNext = outcome.seen.find(
+                (entry) => entry.type === 'UDAPlayNext',
+            );
+            assert.equal(playNext.detail, null);
+            assert.deepEqual(pageErrors, []);
+            assert.deepEqual(consoleErrors, []);
+        } finally {
+            await context.close();
+        }
+    });
 });

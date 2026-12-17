@@ -5,6 +5,8 @@
 import {
     UDASendSessionData,
     UDASendSessionDataToBackground,
+    sendSessionDataWithDeps,
+    sendSessionDataToBackgroundWithDeps,
 } from '../UDASendSessionData';
 import { UDASessionData } from '../../../models/UDASessionData';
 import {
@@ -130,7 +132,7 @@ describe('UDASendSessionData', () => {
 
     describe('UDASendSessionDataToBackground', () => {
         let mockSendMessage: jest.Mock;
-        let mockTab: any;
+        let mockTab: { id: number };
 
         beforeEach(() => {
             mockTab = { id: 456 };
@@ -228,6 +230,60 @@ describe('UDASendSessionData', () => {
                 action: 'UDAAuthenticatedUserSessionData',
                 data: JSON.stringify(mockSessionData),
             });
+        });
+    });
+
+    describe('injected dependency helpers', () => {
+        it('should invoke injected bindAuthenticatedAccount when authData lacks token', async () => {
+            const bindAuthenticatedAccount = jest
+                .fn()
+                .mockResolvedValue(undefined);
+            const sendMessage = jest.fn();
+            const sessionWithoutToken = {
+                ...mockSessionData,
+                authData: {
+                    id: 'auth-id',
+                    email: 'test@example.com',
+                },
+            } as UDASessionData;
+
+            const result = await sendSessionDataToBackgroundWithDeps(
+                sessionWithoutToken,
+                'UDAUserSessionData',
+                '',
+                {
+                    getTab: jest.fn().mockResolvedValue({ id: 77 }),
+                    getBrowserVar: () => ({ tabs: { sendMessage } }),
+                    bindAuthenticatedAccount,
+                },
+            );
+
+            expect(result).toBe(true);
+            expect(bindAuthenticatedAccount).toHaveBeenCalledWith(
+                sessionWithoutToken,
+                false,
+            );
+            expect(sendMessage).not.toHaveBeenCalled();
+            expect(UDABindAuthenticatedAccount).not.toHaveBeenCalled();
+        });
+
+        it('should dispatch through injected dispatchEvent in non-plugin mode', async () => {
+            const dispatchEvent = jest.fn<boolean, [Event]>(() => true);
+
+            await sendSessionDataWithDeps(
+                mockSessionData,
+                'UDAUserSessionData',
+                '',
+                {
+                    getUDABrowserPlugin: () => false,
+                    dispatchEvent,
+                },
+            );
+
+            expect(dispatchEvent).toHaveBeenCalledTimes(1);
+            const event = dispatchEvent.mock.calls[0][0] as CustomEvent;
+            expect(event.type).toBe('UDAUserSessionData');
+            expect(dispatchEventSpy).not.toHaveBeenCalled();
         });
     });
 });

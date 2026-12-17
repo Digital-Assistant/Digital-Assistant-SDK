@@ -115,6 +115,7 @@ function readJsonBody(request) {
 async function startContractServer(spec) {
     const recordedCalls = [];
     let responseOverride = null;
+    const responseQueue = [];
 
     const server = http.createServer(async (request, response) => {
         const reqUrl = new URL(request.url || '/', 'http://127.0.0.1');
@@ -277,6 +278,16 @@ async function startContractServer(spec) {
             return;
         }
 
+        if (responseQueue.length > 0) {
+            const next = responseQueue.shift();
+            response.writeHead(next.status ?? 200, {
+                'Content-Type': 'application/json',
+                ...(next.headers || {}),
+            });
+            response.end(next.rawBody ?? JSON.stringify(next.body ?? {}));
+            return;
+        }
+
         if (matched.template === '/api/clickevents/userclick') {
             response.writeHead(204);
             response.end();
@@ -390,10 +401,93 @@ async function startContractServer(spec) {
         setResponseOverride(override) {
             responseOverride = override;
         },
+        // Replies to the next calls in order: { status?, body?, rawBody? }
+        queueResponses(...responses) {
+            responseQueue.push(...responses);
+        },
         async close() {
             await new Promise((resolve) => server.close(resolve));
         },
     };
+}
+
+// Validates a value against the subset of OpenAPI 3 the Server spec uses.
+// Unknown properties are allowed: the Server and the SDK both only grow.
+function validateAgainstSchema(spec, schema, value, where, problems = []) {
+    const resolved = resolveSchemaRef(spec, schema);
+    if (!resolved) return problems;
+    if (value === undefined) return problems;
+    if (value === null) return problems; // nullable on the wire
+    switch (resolved.type) {
+        case 'integer':
+            if (!Number.isInteger(value)) {
+                problems.push(
+                    `${where}: expected integer, got ${typeof value}`,
+                );
+            }
+            break;
+        case 'string':
+            if (typeof value !== 'string') {
+                problems.push(`${where}: expected string, got ${typeof value}`);
+            } else if (
+                resolved.maxLength !== undefined &&
+                value.length > resolved.maxLength
+            ) {
+                problems.push(`${where}: longer than ${resolved.maxLength}`);
+            }
+            break;
+        case 'boolean':
+            if (typeof value !== 'boolean') {
+                problems.push(`${where}: expected boolean`);
+            }
+            break;
+        case 'array':
+            if (!Array.isArray(value)) {
+                problems.push(`${where}: expected array`);
+            } else {
+                value.forEach((item, i) =>
+                    validateAgainstSchema(
+                        spec,
+                        resolved.items,
+                        item,
+                        `${where}[${i}]`,
+                        problems,
+                    ),
+                );
+            }
+            break;
+        case 'object': {
+            if (typeof value !== 'object' || Array.isArray(value)) {
+                problems.push(`${where}: expected object`);
+                break;
+            }
+            for (const field of resolved.required || []) {
+                if (value[field] === undefined || value[field] === null) {
+                    problems.push(`${where}: missing required ${field}`);
+                }
+            }
+            for (const [key, propSchema] of Object.entries(
+                resolved.properties || {},
+            )) {
+                validateAgainstSchema(
+                    spec,
+                    propSchema,
+                    value[key],
+                    `${where}.${key}`,
+                    problems,
+                );
+            }
+            break;
+        }
+        default:
+            break;
+    }
+    return problems;
+}
+
+function requestSchemaFor(spec, call) {
+    const op = spec.paths[call.template][call.method.toLowerCase()];
+    return op.requestBody?.content?.['application/json']?.schema;
 }
 
 test('SDK ↔ Server OpenAPI contract suite', async (t) => {
@@ -800,6 +894,361 @@ test('SDK ↔ Server OpenAPI contract suite', async (t) => {
                 sdk.clearAuthToken();
                 await apiServer.close();
                 await llmServer.close();
+            }
+        },
+    );
+
+    function configureSdk(sdk, contractServer) {
+        sdk.AppConfig({
+            environment: 'TEST',
+            apiBaseUrl: contractServer.apiBaseUrl,
+            realm: 'UDAN',
+            clientId: 'udan-contract-test',
+            enablePermissions: false,
+        });
+        sdk.apiClient.updateBaseURL(contractServer.apiBaseUrl);
+        sdk.apiClient.getAxiosInstance().defaults.proxy = false;
+        sdk.setAuthToken({
+            token: 'contract-jwt-token',
+            expiresAt: Date.now() + 60_000,
+        });
+        sdk.store.dispatch(
+            sdk.userSlice.actions.setUserSessionData({
+                authData: {
+                    id: 'contract-user-id',
+                    token: 'contract-jwt-token',
+                },
+                sessionKey: 'contract-session-key',
+            }),
+        );
+    }
+
+    const FUTURE = { addedLater: { nested: [1, 'two'] } };
+
+    await t.test(
+        '5. Typed request bodies match the OpenAPI schemas, with and without optional fields',
+        async () => {
+            const contractServer = await startContractServer(spec);
+            try {
+                configureSdk(sdk, contractServer);
+
+                const step = (extra = {}) => ({
+                    clickednodename: 'Save',
+                    objectdata: JSON.stringify({
+                        node: { nodeName: 'BUTTON' },
+                        meta: { displayText: 'Save', ...FUTURE },
+                    }),
+                    html5: 0,
+                    clickedpath: 'body > button',
+                    urlpath: '/orders',
+                    domain: 'example.com',
+                    createdat: 1700000000000,
+                    ...extra,
+                });
+
+                // Every optional field omitted
+                await sdk.recordClicks({});
+                await sdk.updateRecordClicks({ id: 5 });
+                await sdk.recordSequence({});
+                await sdk.updateRecording({ id: 5 });
+                await sdk.deleteRecording({ id: 5 });
+                await sdk.userClick({ usersessionid: 'contract-user-id' });
+
+                // Every typed field set, plus fields this SDK does not know
+                await sdk.recordClicks(step(FUTURE));
+                await sdk.updateRecordClicks(step({ id: 5, ...FUTURE }));
+                await sdk.recordSequence({
+                    name: 'Create order',
+                    domain: 'example.com',
+                    userclicknodelist: '1,2',
+                    createdat: 1700000000000,
+                    isValid: 1,
+                    isIgnored: 0,
+                    deleted: 0,
+                    additionalParams: { slowPlaybackTime: '2' },
+                    userclicknodesSet: [step({ id: 1 }), step({ id: 2 })],
+                    ...FUTURE,
+                });
+                await sdk.updateRecording({
+                    id: 5,
+                    name: 'Renamed',
+                    ...FUTURE,
+                });
+                await sdk.deleteRecording({ id: 5, ...FUTURE });
+                await sdk.userClick({
+                    usersessionid: 'contract-user-id',
+                    clicktype: 'sequencerecord',
+                    clickedname: 'Save',
+                    recordid: 5,
+                    domain: 'example.com',
+                    createdat: 1700000000000,
+                    ...FUTURE,
+                });
+                await sdk.recordUserClickData('search', 'order', 5);
+                await sdk.vote({ id: 10 }, 'up');
+
+                // Orchestrated saves
+                const saved = await sdk.finalSaveSequence(
+                    { name: 'Create order', domain: 'example.com', ...FUTURE },
+                    [step(), step({ id: 9 })],
+                );
+                assert.equal(saved.updatedRecordData.length, 2);
+                await sdk.postRecordSequenceData({
+                    name: 'Posted',
+                    domain: 'example.com',
+                    userclicknodesSet: [step({ id: 1 })],
+                });
+                await sdk.updateRecordSequenceData({
+                    id: 5,
+                    name: 'Updated',
+                    domain: 'example.com',
+                    userclicknodesSet: [step({ id: 1 })],
+                });
+                const stepSave = await sdk.saveStepChanges({
+                    recordData: [
+                        step({ id: 101 }),
+                        // Step without objectdata or meta at all
+                        { id: 102 },
+                    ],
+                    index: 1,
+                    stepEditValue: 'Renamed step',
+                    isUpdateMode: true,
+                    recordingId: 101,
+                    slowPlaybackTime: 3,
+                    skipDuringPlay: false,
+                    isPersonal: true,
+                    tooltipInfo: 'Hint',
+                });
+                assert.equal(stepSave.success, true);
+
+                const jsonCalls = contractServer.recordedCalls.filter((call) =>
+                    requestSchemaFor(spec, call),
+                );
+                assert.ok(
+                    jsonCalls.length >= 18,
+                    `Only ${jsonCalls.length} calls had a JSON body schema`,
+                );
+                const templates = new Set(
+                    jsonCalls.map((call) => call.template),
+                );
+                for (const template of [
+                    '/api/clickevents/clickednode',
+                    '/api/clickevents/updateclickednode',
+                    '/api/clickevents/recordsequencedata',
+                    '/api/clickevents/sequence/delete',
+                    '/api/sequence/update',
+                    '/api/clickevents/userclick',
+                    '/api/votes',
+                ]) {
+                    assert.ok(
+                        templates.has(template),
+                        `No call to ${template}`,
+                    );
+                }
+                for (const call of jsonCalls) {
+                    const problems = validateAgainstSchema(
+                        spec,
+                        requestSchemaFor(spec, call),
+                        call.body,
+                        `${call.method} ${call.template}`,
+                    );
+                    assert.deepEqual(problems, []);
+                }
+
+                // Unknown fields reach the wire untouched
+                const futureClick = contractServer.recordedCalls.find(
+                    (call) =>
+                        call.template === '/api/clickevents/clickednode' &&
+                        call.body?.addedLater,
+                );
+                assert.deepEqual(
+                    futureClick.body.addedLater,
+                    FUTURE.addedLater,
+                );
+
+                // Editing a step keeps the unknown objectdata fields
+                const stepUpdate = contractServer.recordedCalls
+                    .filter(
+                        (call) =>
+                            call.template ===
+                            '/api/clickevents/updateclickednode',
+                    )
+                    .pop();
+                const meta = JSON.parse(stepUpdate.body.objectdata).meta;
+                assert.deepEqual(meta, {
+                    displayText: 'Renamed step',
+                    slowPlaybackTime: 3,
+                    skipDuringPlay: false,
+                    isPersonal: true,
+                    tooltipInfo: 'Hint',
+                });
+                assert.equal(stepUpdate.body.clickednodename, 'Renamed step');
+            } finally {
+                sdk.clearAuthToken();
+                await contractServer.close();
+            }
+        },
+    );
+
+    await t.test(
+        '6. Responses with unknown or omitted optional fields are read without errors',
+        async () => {
+            const contractServer = await startContractServer(spec);
+            try {
+                configureSdk(sdk, contractServer);
+
+                const futureSequence = {
+                    id: 7,
+                    status: 'FUTURE_STATUS',
+                    isIgnored: 'PENDING_REVIEW',
+                    additionalParams: { ...FUTURE },
+                    userclicknodesSet: [
+                        {
+                            id: 1,
+                            status: 'ARCHIVED_BY_FUTURE_SERVER',
+                            objectdata: JSON.stringify({
+                                node: { nodeName: 'BUTTON' },
+                                meta: { ...FUTURE },
+                                ...FUTURE,
+                            }),
+                            ...FUTURE,
+                        },
+                    ],
+                    sequenceVotes: [{ id: 1, voteKind: 'SUPER', ...FUTURE }],
+                    ...FUTURE,
+                };
+
+                // Search and fetch: unknown fields kept, omitted fields stay omitted
+                contractServer.queueResponses(
+                    { body: [futureSequence, {}] },
+                    { body: futureSequence },
+                    { body: {} },
+                    { body: [] },
+                );
+                const found = await sdk.fetchSearchResults({
+                    domain: 'example.com',
+                    page: 0,
+                });
+                assert.deepEqual(found, [futureSequence, {}]);
+                assert.deepEqual(
+                    await sdk.fetchRecord({
+                        id: '7',
+                        domain: 'example.com',
+                    }),
+                    futureSequence,
+                );
+                assert.deepEqual(
+                    await sdk.fetchRecord({
+                        id: '8',
+                        domain: 'example.com',
+                    }),
+                    {},
+                );
+                assert.deepEqual(
+                    await sdk.fetchSearchResults({
+                        domain: 'example.com',
+                        page: 0,
+                    }),
+                    [],
+                );
+
+                // Statuses and votes
+                const futureStatuses = [
+                    { id: 1, name: 'Published' },
+                    {
+                        id: 99,
+                        name: 'QUARANTINED',
+                        category: 'FUTURE_CATEGORY',
+                        isActive: 'maybe',
+                        ...FUTURE,
+                    },
+                ];
+                contractServer.queueResponses(
+                    { body: futureStatuses },
+                    { body: { id: 1, voteKind: 'SUPER', ...FUTURE } },
+                    { body: { id: 1 } },
+                );
+                assert.deepEqual(
+                    await sdk.fetchStatuses({ category: 'futureCategory' }),
+                    futureStatuses,
+                );
+                assert.deepEqual(await sdk.getVoteRecord({ id: 10 }), {
+                    id: 1,
+                    voteKind: 'SUPER',
+                    ...FUTURE,
+                });
+                const vote = await sdk.vote({ id: 10 }, 'up');
+                assert.equal(vote.status, 200);
+                assert.deepEqual(vote.data, { id: 1 });
+
+                // Recording calls
+                const extra = { result: 'DEFERRED', ...FUTURE };
+                contractServer.queueResponses(
+                    { body: { id: 5, ...extra } },
+                    { body: {} },
+                    { body: { id: 7, ...extra } },
+                    { body: { id: 7, ...extra } },
+                    { body: { id: 7, ...extra } },
+                    { body: { success: true, ...extra } },
+                    { status: 204, rawBody: '' },
+                );
+                assert.deepEqual(await sdk.recordClicks({}), {
+                    id: 5,
+                    ...extra,
+                });
+                assert.deepEqual(await sdk.updateRecordClicks({ id: 5 }), {});
+                assert.deepEqual(await sdk.recordSequence({}), {
+                    id: 7,
+                    ...extra,
+                });
+                assert.deepEqual(await sdk.updateRecording({ id: 7 }), {
+                    id: 7,
+                    ...extra,
+                });
+                assert.deepEqual(await sdk.deleteRecording({ id: 7 }), {
+                    id: 7,
+                    ...extra,
+                });
+                assert.deepEqual(await sdk.updateSequnceIndex(7), {
+                    success: true,
+                    ...extra,
+                });
+                assert.equal(
+                    await sdk.userClick({ usersessionid: 'contract-user-id' }),
+                    '',
+                );
+
+                // Orchestrated save: step then sequence responses carry extras
+                contractServer.queueResponses(
+                    { body: { id: 31, status: 'FUTURE', ...FUTURE } },
+                    { body: futureSequence },
+                );
+                const saved = await sdk.finalSaveSequence(
+                    { name: 'Create order', domain: 'example.com' },
+                    [{ clickednodename: 'Save' }],
+                );
+                assert.deepEqual(saved.response, futureSequence);
+                assert.deepEqual(saved.updatedRecordData, [
+                    { id: 31, status: 'FUTURE', ...FUTURE },
+                ]);
+
+                // Step editing succeeds when the Server answers with anything
+                contractServer.queueResponses(
+                    { body: { id: 101, ...FUTURE } },
+                    { body: { message: 'reindex queued', ...FUTURE } },
+                );
+                const stepSave = await sdk.saveStepChanges({
+                    recordData: [{ id: 101, objectdata: '{}' }],
+                    index: 0,
+                    stepEditValue: 'Edited',
+                    isUpdateMode: true,
+                    recordingId: 101,
+                });
+                assert.equal(stepSave.success, true);
+                assert.equal(stepSave.data[0].clickednodename, 'Edited');
+            } finally {
+                sdk.clearAuthToken();
+                await contractServer.close();
             }
         },
     );

@@ -155,12 +155,19 @@ const _nodeConfig = {
  * @param obj The object or array to clone.
  * @returns A deep clone of the input.
  */
+export type NodeConfig = typeof _nodeConfig & {
+    cancelRecordingDuringRecordingNodes: string[];
+    tooltipDisplayedNodes: string[];
+    [key: string]: unknown;
+};
+
 function deepClone<T>(obj: T): T {
     if (obj === null || typeof obj !== 'object') return obj;
-    if (Array.isArray(obj)) return obj.map((v) => deepClone(v)) as any;
-    const out: any = {};
-    for (const k of Object.keys(obj as any)) {
-        out[k] = deepClone((obj as any)[k]);
+    if (Array.isArray(obj)) return obj.map((v) => deepClone(v)) as unknown as T;
+    const out: Record<string, unknown> = {};
+    const record = obj as Record<string, unknown>;
+    for (const k of Object.keys(record)) {
+        out[k] = deepClone(record[k]);
     }
     return out as T;
 }
@@ -169,4 +176,4 @@ function deepClone<T>(obj: T): T {
 // This initial assignment will be overridden at runtime by the getter below,
 // ensuring callers always receive a fresh deep-cloned snapshot while keeping
 // the named export available for type-checking and TypeScript import syntax.
-export const nodeConfig: any = deepClone(_nodeConfig);
+export const nodeConfig: NodeConfig = deepClone(_nodeConfig) as NodeConfig;

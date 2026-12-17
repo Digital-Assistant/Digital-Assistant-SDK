@@ -62,11 +62,11 @@ export class ErrorLoggerService {
      * @param message The primary error message.
      * @param exception An optional exception object.
      */
-    public error(message: string, exception: any = {}): void {
+    public error(message: string, exception: unknown = {}): void {
         let enrichedMessage = message;
         try {
             // Attempt to get user data from the Redux store
-            const state: RootState | undefined = (store as any)?.getState?.();
+            const state: RootState | undefined = store?.getState?.();
             if (!state || typeof state !== 'object') {
                 console.error('getUserSessionId: invalid store state');
                 return;

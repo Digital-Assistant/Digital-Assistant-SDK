@@ -82,9 +82,8 @@ export const getToolTipElement = (
     // Append the tooltip to the shadow root of the UDA container.
     // This is done safely to avoid errors in environments like tests where the shadow root may not exist.
     try {
-        // @ts-ignore
-        const wrapper: any = document.getElementById('udan-react-root');
-        const shadowRoot: any = wrapper?.shadowRoot;
+        const wrapper = document.getElementById('udan-react-root');
+        const shadowRoot = wrapper?.shadowRoot;
         if (shadowRoot) {
             const toolTipExists = shadowRoot.getElementById('uda-tooltip');
             if (toolTipExists) {
@@ -93,21 +92,20 @@ export const getToolTipElement = (
             injectToolTipStyles(shadowRoot);
             shadowRoot.appendChild(tooltipDivElement);
         }
-    } catch (_) {
+    } catch {
         // Ignore errors if the shadow root is not found.
     }
 
     // Set up event handlers for the tooltip's buttons after a short delay.
     setTimeout(() => {
-        let directionBtn: any = null;
+        let directionBtn: Element | null = null;
         try {
-            // @ts-ignore
-            const wrapper: any = document.getElementById('udan-react-root');
-            const shadowRoot: any = wrapper?.shadowRoot;
-            directionBtn = shadowRoot?.getElementById(
-                'uda-tooltip-direction-change',
-            );
-        } catch (_) {
+            const wrapper = document.getElementById('udan-react-root');
+            const shadowRoot = wrapper?.shadowRoot;
+            directionBtn =
+                shadowRoot?.getElementById('uda-tooltip-direction-change') ??
+                null;
+        } catch {
             /* ignore */
         }
 

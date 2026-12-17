@@ -4,7 +4,7 @@ import { StorageUtil } from '../storage';
 import { UDAConsoleLogger } from '../error';
 
 // Timer variable to debounce DOM change events.
-export let timer: any = null;
+export let timer: ReturnType<typeof setTimeout> | null = null;
 
 /**
  * `MutationObserver` instance that watches for changes in the DOM.
@@ -24,7 +24,7 @@ function getObserver(): MutationObserver {
             );
         }
 
-        _observer = new MutationObserver((mutationList, observer) => {
+        _observer = new MutationObserver(() => {
             // Clear any existing timer to debounce the event.
             if (timer) {
                 clearTimeout(timer);

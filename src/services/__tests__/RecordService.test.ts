@@ -106,7 +106,7 @@ describe('RecordService (core)', () => {
 
     describe('userClick', () => {
         it('throws when request is missing', async () => {
-            // @ts-expect-error
+            // @ts-expect-error intentionally testing missing request
             await expect(userClick()).rejects.toThrow(
                 'Request object is required',
             );
@@ -126,7 +126,7 @@ describe('RecordService (core)', () => {
 
     describe('deleteRecording', () => {
         it('throws when request is missing', async () => {
-            // @ts-expect-error
+            // @ts-expect-error intentionally testing missing request
             await expect(deleteRecording()).rejects.toThrow(
                 'Request object is required',
             );
@@ -147,7 +147,7 @@ describe('RecordService (core)', () => {
 
     describe('updateRecording', () => {
         it('throws when request is missing', async () => {
-            // @ts-expect-error
+            // @ts-expect-error intentionally testing missing request
             await expect(updateRecording()).rejects.toThrow(
                 'Request object is required',
             );
@@ -174,7 +174,7 @@ describe('RecordService (core)', () => {
         });
 
         it('throws when category missing', async () => {
-            // @ts-expect-error
+            // @ts-expect-error intentionally testing missing category
             await expect(fetchStatuses({})).rejects.toThrow(
                 'Category is required',
             );
@@ -211,7 +211,7 @@ describe('RecordService (core)', () => {
 
     describe('profanityCheck', () => {
         it('throws when request missing', async () => {
-            // @ts-expect-error
+            // @ts-expect-error intentionally testing missing request
             await expect(profanityCheck()).rejects.toThrow(
                 'Request object is required',
             );
@@ -275,7 +275,7 @@ describe('prepareRecordSequencePayload (core)', () => {
     });
 
     it('throws when request is missing', async () => {
-        // @ts-expect-error
+        // @ts-expect-error intentionally testing missing request
         await expect(prepareRecordSequencePayload()).rejects.toThrow(
             'Request object is required',
         );
@@ -328,14 +328,14 @@ describe('postRecordSequenceData and updateRecordSequenceData (core)', () => {
     });
 
     it('throws when request is missing for postRecordSequenceData', async () => {
-        // @ts-expect-error
+        // @ts-expect-error intentionally testing missing request
         await expect(postRecordSequenceData()).rejects.toThrow(
             'Request object is required',
         );
     });
 
     it('throws when request is missing for updateRecordSequenceData', async () => {
-        // @ts-expect-error
+        // @ts-expect-error intentionally testing missing request
         await expect(updateRecordSequenceData()).rejects.toThrow(
             'Request object is required',
         );

@@ -8,17 +8,17 @@ import { isClickableNode } from '../node/isClickableNode';
  */
 export const addBodyEvents = async () => {
     // Select all descendant elements of the document body.
-    let els: any = document.body.querySelectorAll('*'),
-        len = els?.length,
-        i = 0;
+    const els = document.body.querySelectorAll('*');
+    const len = els?.length;
+    let i = 0;
 
     // Iterate through each selected element.
     for (; i < len; i++) {
         try {
             // Check if the current element is considered clickable based on predefined criteria.
-            if (els[i] && isClickableNode(els[i])) {
+            if (els[i] && isClickableNode(els[i] as HTMLElement)) {
                 // If clickable, attach a click event listener to it.
-                addClickToNode(els[i]);
+                addClickToNode(els[i] as HTMLElement);
             }
         } catch (e) {
             // Catch and ignore any errors that occur during event attachment for a specific element.

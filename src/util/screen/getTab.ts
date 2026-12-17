@@ -1,4 +1,4 @@
-import { getActiveTabId, getBrowserVar, getUDABrowserPlugin } from '../browser';
+import { getActiveTabId, getBrowserVar } from '../browser';
 import { UDAConsoleLogger } from '../error';
 
 /**
@@ -12,7 +12,6 @@ export const getTab = async () => {
     const queryOptions = { active: true, currentWindow: true };
     const browserVar = getBrowserVar();
     const activeTabId = getActiveTabId();
-    const UDABrowserPlugin = getUDABrowserPlugin(); // Although not directly used here, it's part of the browser context.
 
     let tab = null;
 

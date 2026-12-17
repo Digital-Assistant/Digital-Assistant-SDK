@@ -1,13 +1,11 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import {
-    loadFromStorage,
-    saveToStorage,
-} from '../../util/storage/storageHelper';
+import { loadFromStorage } from '../../util/storage/storageHelper';
+import type { SequenceList } from '../../models/RecordingModels';
 
 // Define the state interface for flow data
 export interface FlowState {
     searchKeyword: string;
-    searchResults: any[];
+    searchResults: SequenceList[];
     page: number;
     hasMorePages: boolean;
     reFetchSearch: string;
@@ -31,11 +29,6 @@ const loadStateFromStorage = (): FlowState => {
     return loadFromStorage('flowState', defaultState);
 };
 
-// Function to save state to storage (works in service workers and web)
-const saveStateToStorage = (state: FlowState) => {
-    saveToStorage('flowState', state);
-};
-
 // Initialize state from localStorage
 const initialState: FlowState = loadStateFromStorage();
 
@@ -45,48 +38,43 @@ export const flowSlice = createSlice({
     reducers: {
         setSearchKeyword: (state: FlowState, action: PayloadAction<string>) => {
             state.searchKeyword = action.payload;
-            saveStateToStorage(state);
         },
-        setSearchResults: (state: FlowState, action: PayloadAction<any[]>) => {
+        setSearchResults: (
+            state: FlowState,
+            action: PayloadAction<SequenceList[]>,
+        ) => {
             state.searchResults = action.payload;
-            saveStateToStorage(state);
         },
         appendSearchResults: (
             state: FlowState,
-            action: PayloadAction<any[]>,
+            action: PayloadAction<SequenceList[]>,
         ) => {
             state.searchResults = [...state.searchResults, ...action.payload];
-            saveStateToStorage(state);
         },
         setPage: (state: FlowState, action: PayloadAction<number>) => {
             state.page = action.payload;
-            saveStateToStorage(state);
         },
         incrementPage: (state: FlowState) => {
             state.page += 1;
-            saveStateToStorage(state);
         },
         setHasMorePages: (state: FlowState, action: PayloadAction<boolean>) => {
             state.hasMorePages = action.payload;
-            saveStateToStorage(state);
         },
         setReFetchSearch: (state: FlowState, action: PayloadAction<string>) => {
             state.reFetchSearch = action.payload;
-            saveStateToStorage(state);
         },
         setShowSearch: (state: FlowState, action: PayloadAction<boolean>) => {
             state.showSearch = action.payload;
-            saveStateToStorage(state);
         },
         setRecordSequenceDetailsVisibility: (
             state: FlowState,
             action: PayloadAction<boolean>,
         ) => {
             state.recordSequenceDetailsVisibility = action.payload;
-            saveStateToStorage(state);
         },
         resetFlowState: (state: FlowState) => {
-            const resetState = {
+            void state;
+            return {
                 searchKeyword: '',
                 searchResults: [],
                 page: 0,
@@ -95,8 +83,6 @@ export const flowSlice = createSlice({
                 showSearch: true,
                 recordSequenceDetailsVisibility: false,
             };
-            saveStateToStorage(resetState);
-            return resetState;
         },
     },
 });

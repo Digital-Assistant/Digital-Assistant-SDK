@@ -4,6 +4,10 @@
 
 export * from './delay';
 export * from './invokeNode';
+export {
+    getSelectedRecordFromStore,
+    updateRecordToStore,
+} from './playbackStorage';
 export * from './matchAction';
 export * from './invokeNextNode';
 export * from '../removeFromArray'; // Re-exporting from a parent directory, indicating shared utility.

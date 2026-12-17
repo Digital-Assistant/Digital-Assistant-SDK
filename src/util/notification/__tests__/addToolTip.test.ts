@@ -4,10 +4,9 @@
     removeToolTip,
 } from '../addToolTip';
 import { createPopper } from '@popperjs/core';
-import { translate } from '../../translate/translation';
 import { getToolTipElement } from '../../node/getToolTipElement';
 import { getTooltipPositionClass } from '../../node/getTooltipPositionClass';
-import { trigger, on } from '../../node/events';
+import { trigger } from '../../node/events';
 
 // Mock external dependencies
 jest.mock('@popperjs/core', () => ({

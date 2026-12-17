@@ -1,11 +1,12 @@
 import { matchLLMInputToNode } from '../matchLLMInputToNode';
-import { getSelectedRecordFromStore } from '../invokeNode';
+import { readSelectedRecordFromStore } from '../playbackStorage';
 import { addToolTip } from '../../notification';
 import { setInputValue } from '../setInputValue';
 import { invokeNextNode } from '../invokeNextNode';
+import { getAbsoluteOffsets, processDistanceOfNodes } from '../../node';
 
-jest.mock('../invokeNode', () => ({
-    getSelectedRecordFromStore: jest.fn(() => null),
+jest.mock('../playbackStorage', () => ({
+    readSelectedRecordFromStore: jest.fn(() => ({ id: 'rec-sync' })),
 }));
 jest.mock('../../notification', () => ({ addToolTip: jest.fn() }));
 jest.mock('../setInputValue', () => ({ setInputValue: jest.fn() }));
@@ -252,5 +253,126 @@ describe('matchLLMInputToNode', () => {
             0,
         );
         expect(result).toBe(false);
+    });
+
+    it('should pass synchronous storage record (not a Promise) to addToolTip', () => {
+        const storedRecord = { id: 'sync-nav-data' };
+        (readSelectedRecordFromStore as jest.Mock).mockReturnValue(
+            storedRecord,
+        );
+        const node = document.createElement('input');
+        node.setAttribute('type', 'text');
+        const details = makeRecordingDetails([
+            { Input: 'firstName', InputValue: 'Alice', found: true },
+        ]);
+
+        matchLLMInputToNode(node, makeSelectedNode('firstName'), details, 0);
+
+        expect(addToolTip).toHaveBeenCalledWith(
+            node,
+            node,
+            expect.any(Object),
+            storedRecord,
+            false,
+            true,
+            true,
+        );
+    });
+
+    it('should fall back to single element matching text content when control handler does not match', () => {
+        document.body.innerHTML = `<div class="opt">Alpha</div><div class="opt">Beta</div>`;
+        const triggerNode = document.createElement('div');
+        const details = makeRecordingDetails([
+            { Input: 'option', InputValue: 'Beta', found: 'True' },
+        ]);
+
+        const result = matchLLMInputToNode(
+            triggerNode,
+            makeSelectedNode('option'),
+            details,
+            250,
+        );
+
+        const expectedMatch = document.querySelectorAll('div')[1];
+        expect(result).toBe(true);
+        expect(addToolTip).toHaveBeenCalledWith(
+            expectedMatch,
+            expectedMatch,
+            expect.any(Object),
+            expect.any(Object),
+            false,
+            false,
+            false,
+            'highLightText',
+            false,
+            true,
+        );
+        expect(invokeNextNode).toHaveBeenCalledWith(expectedMatch, 250);
+    });
+
+    it('should match fallback element by exact offset when recorded offset is present', () => {
+        document.body.innerHTML = `<div>Same</div><div>Same</div>`;
+        const divs = document.querySelectorAll('div');
+        (getAbsoluteOffsets as jest.Mock).mockImplementation((el: Element) =>
+            el === divs[1] ? { x: 40, y: 80 } : { x: 10, y: 20 },
+        );
+        const selectedNode = {
+            objectdata: JSON.stringify({
+                meta: { inputType: 'option' },
+                node: { nodeName: 'DIV', offset: { x: 40, y: 80 } },
+            }),
+        };
+        const details = makeRecordingDetails([
+            { Input: 'option', InputValue: 'Same', found: true },
+        ]);
+
+        const result = matchLLMInputToNode(
+            document.createElement('div'),
+            selectedNode,
+            details,
+            300,
+        );
+
+        expect(result).toBe(true);
+        expect(invokeNextNode).toHaveBeenCalledWith(divs[1], 300);
+    });
+
+    it('should disambiguate multiple text-matched fallback elements via processDistanceOfNodes', () => {
+        document.body.innerHTML = `<div>Choice</div><div>Choice</div>`;
+        const divs = document.querySelectorAll('div');
+        (processDistanceOfNodes as jest.Mock).mockReturnValue(divs[1]);
+        const details = makeRecordingDetails([
+            { Input: 'option', InputValue: 'Choice', found: true },
+        ]);
+
+        const result = matchLLMInputToNode(
+            document.createElement('div'),
+            makeSelectedNode('option'),
+            details,
+            500,
+        );
+
+        expect(processDistanceOfNodes).toHaveBeenCalled();
+        expect(invokeNextNode).toHaveBeenCalledWith(divs[1], 500);
+        expect(result).toBe(true);
+    });
+
+    it('should return false when neither control nor fallback element matches', () => {
+        document.body.innerHTML = `<div>Other</div>`;
+        const node = document.createElement('input');
+        node.setAttribute('type', 'file');
+        const details = makeRecordingDetails([
+            { Input: 'attachment', InputValue: 'missing', found: true },
+        ]);
+
+        const result = matchLLMInputToNode(
+            node,
+            makeSelectedNode('attachment'),
+            details,
+            0,
+        );
+
+        expect(result).toBe(false);
+        expect(invokeNextNode).not.toHaveBeenCalled();
     });
 });

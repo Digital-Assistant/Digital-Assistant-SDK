@@ -73,7 +73,6 @@ describe('addBodyEvents', () => {
         // Arrange
         document.body.innerHTML =
             '<button id="btn1"></button><div id="div1"></div>';
-        const btn = document.getElementById('btn1');
         const div = document.getElementById('div1');
         const error = new Error('Test error');
 

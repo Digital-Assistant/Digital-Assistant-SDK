@@ -1,50 +1,21 @@
 import { getObjData } from '../node';
 import { getAbsoluteOffsets } from '../node';
 import { CONFIG } from '../../config';
+import { getRuntimeConfig } from '../../config/environment';
 import { trigger } from '../node';
 import { translate } from '../translate';
 import { processDistanceOfNodes } from '../node';
 import { matchAction } from './matchAction';
 import { removeToolTip } from '../notification';
 import { searchNodes } from '../node';
-import { UDAConsoleLogger } from '../error';
 import { addNotification } from '../notification';
 import { delay } from './delay';
-import { StorageUtil } from '../storage';
 import { nodeConfig } from '../node';
 
-/**
- * Retrieves the currently selected recording details from storage.
- *
- * @returns A promise that resolves to the selected recording object.
- */
-export const getSelectedRecordFromStore = async () => {
-    return StorageUtil.getFromStore(CONFIG.SELECTED_RECORDING, false);
-};
-
-/**
- * Updates the status of a specific node in the selected recording to "completed" and saves it back to storage.
- *
- * @param index The index of the node within the `userclicknodesSet` array to update.
- */
-export const updateRecordToStore = async (index: any) => {
-    const selectedRecordingDetails: any = await StorageUtil.getFromStore(
-        CONFIG.SELECTED_RECORDING,
-        false,
-    );
-    if (
-        selectedRecordingDetails &&
-        selectedRecordingDetails.userclicknodesSet &&
-        selectedRecordingDetails.userclicknodesSet[index]
-    ) {
-        selectedRecordingDetails.userclicknodesSet[index].status = 'completed';
-        StorageUtil.setToStore(
-            selectedRecordingDetails,
-            CONFIG.SELECTED_RECORDING,
-            false,
-        );
-    }
-};
+export {
+    getSelectedRecordFromStore,
+    updateRecordToStore,
+} from './playbackStorage';
 
 /**
  * Plays the next clicked node from the sequence detail after a short delay.
@@ -75,31 +46,32 @@ export const matchNode = async (recordedNode: any) => {
     const originalNode = getObjData(recordedNode?.node?.objectdata);
 
     // If the recorded node is marked to be skipped during playback, proceed to the next node.
-    if (
-        originalNode.meta.hasOwnProperty('skipDuringPlay') &&
-        originalNode.meta.skipDuringPlay
-    ) {
+    if (originalNode.meta?.skipDuringPlay) {
         playNextNode();
         return true;
     }
 
     // If slow replay is enabled and a `slowPlaybackTime` is specified, introduce a delay.
     if (
-        window.UDAGlobalConfig.enableSlowReplay &&
-        originalNode.hasOwnProperty('meta') &&
-        originalNode.meta.hasOwnProperty('slowPlaybackTime') &&
-        parseInt(originalNode.meta.slowPlaybackTime) > 0
+        getRuntimeConfig().enableSlowReplay &&
+        originalNode.meta &&
+        originalNode.meta.slowPlaybackTime !== undefined &&
+        parseInt(String(originalNode.meta.slowPlaybackTime), 10) > 0
     ) {
-        await delay(parseInt(originalNode.meta.slowPlaybackTime) * 1000);
+        await delay(
+            parseInt(String(originalNode.meta.slowPlaybackTime), 10) * 1000,
+        );
     }
 
-    let clickObjects: any = [];
+    let clickObjects:
+        | HTMLCollectionOf<Element>
+        | NodeListOf<Element>
+        | never[] = [];
     const originalElement = originalNode?.node;
-
-    const startTime = performance.now(); // Start time for performance measurement.
 
     // Attempt to find elements by class name if the original element is a common tag (span, div).
     if (
+        originalElement?.nodeName &&
         nodeConfig.commonTags.includes(
             originalElement.nodeName.toLowerCase(),
         ) &&
@@ -122,7 +94,7 @@ export const matchNode = async (recordedNode: any) => {
     }
 
     // If no elements were found by class, fall back to finding all elements by tag name.
-    if (clickObjects.length === 0) {
+    if (clickObjects.length === 0 && originalElement?.nodeName) {
         clickObjects = document.getElementsByTagName(originalElement.nodeName);
     }
 
@@ -135,12 +107,15 @@ export const matchNode = async (recordedNode: any) => {
         const compareElement = clickObjects[i];
         // Only compare elements with the same node name.
         if (
+            originalElement?.nodeName &&
             compareElement.nodeName.toLowerCase() ===
-            originalElement.nodeName.toLowerCase()
+                originalElement.nodeName.toLowerCase()
         ) {
             // If the original recorded element had offset information, try to find an exact match by coordinates.
             if (originalElement.offset) {
-                const _offsets = getAbsoluteOffsets(compareElement);
+                const _offsets = getAbsoluteOffsets(
+                    compareElement as HTMLElement,
+                );
                 if (
                     _offsets.x == originalElement.offset.x &&
                     _offsets.y == originalElement.offset.y
@@ -176,14 +151,6 @@ export const matchNode = async (recordedNode: any) => {
             );
         }
     }
-
-    const endTime = performance.now(); // End time for performance measurement.
-
-    const difference = endTime - startTime; // Calculate the time taken for matching.
-
-    /* UDAConsoleLogger.info('StartTime: '+ startTime, 1);
-  UDAConsoleLogger.info('EndTime: '+ endTime, 1);
-  UDAConsoleLogger.info('Difference: '+ difference, 1); */
 
     // If a matching element is found, invoke the action on it.
     if (finalMatchElement !== null) {

@@ -122,7 +122,11 @@ export class AuthManager {
                     refreshToken: this.keycloak.refreshToken,
                     id: this.keycloak.subject,
                     // email can be extracted from tokenParsed if available
-                    email: (this.keycloak.tokenParsed as any)?.email,
+                    email: (
+                        this.keycloak.tokenParsed as
+                            | { email?: string }
+                            | undefined
+                    )?.email,
                 }),
             );
         } else {
@@ -201,14 +205,22 @@ export class AuthManager {
     /**
      * Get complete session data
      */
-    public getSessionData(): any {
+    public getSessionData(): {
+        token: string | undefined;
+        refreshToken: string | undefined;
+        idToken: string | undefined;
+        id: string | undefined;
+        email: string | undefined;
+        authenticated: boolean;
+    } | null {
         if (!this.keycloak || !this.authenticated) return null;
         return {
             token: this.keycloak.token,
             refreshToken: this.keycloak.refreshToken,
             idToken: this.keycloak.idToken,
             id: this.keycloak.subject,
-            email: (this.keycloak.tokenParsed as any)?.email,
+            email: (this.keycloak.tokenParsed as { email?: string } | undefined)
+                ?.email,
             authenticated: this.authenticated,
         };
     }

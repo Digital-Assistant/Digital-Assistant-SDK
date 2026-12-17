@@ -8,11 +8,15 @@
  * - Node.js environments (where applicable)
  */
 
-export * from './UDAGetSessionKey';
-export * from './UDABindAuthenticatedAccount';
-export * from './UDASendSessionData';
-export * from './UDABindAccount';
-export * from './UDADigestMessage';
-export * from './UserAuthConfig';
-export * from './AuthDataConfig';
-export * from './KeycloakStore';
+export { UDAGetSessionKey } from './UDAGetSessionKey';
+export { UDABindAuthenticatedAccount } from './UDABindAuthenticatedAccount';
+export {
+    UDASendSessionData,
+    UDASendSessionDataToBackground,
+} from './UDASendSessionData';
+export { UDABindAccount } from './UDABindAccount';
+export { UDADigestMessage } from './UDADigestMessage';
+export { AuthConfig } from './UserAuthConfig';
+export type { AuthConfigPropTypes } from './UserAuthConfig';
+export { AuthDataConfig } from './AuthDataConfig';
+export { keyCloakStore } from './KeycloakStore';

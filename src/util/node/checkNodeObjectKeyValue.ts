@@ -12,29 +12,31 @@ import { hasClass } from './hasClass';
  * @returns `true` if the node matches the criteria, `false` otherwise.
  */
 export const checkNodeObjectKeyValue = (
-    node: any,
+    node: Element | HTMLElement | Node | null | undefined,
     key: string,
     objectValues: Array<string>,
     checkType: string,
 ) => {
+    void checkType;
+    const el = node as HTMLElement;
     let exists = false;
     switch (key.toLowerCase()) {
         case 'tags':
             // Check if the node's tag name is included in the provided list of tags.
-            if (objectValues.includes(node?.tagName?.trim().toLowerCase())) {
+            if (objectValues.includes(el?.tagName?.trim().toLowerCase())) {
                 exists = true;
             }
             break;
         case 'classes':
             // Check if the node has any of the specified CSS classes.
-            if (hasClass(node, objectValues)) {
+            if (hasClass(el, objectValues)) {
                 exists = true;
             }
             break;
         case 'attributes':
             // Check if the node has any of the specified attributes.
             attributeLoop: for (const attribute of objectValues) {
-                if (node.hasAttribute(attribute)) {
+                if (el.hasAttribute(attribute)) {
                     exists = true;
                     break attributeLoop;
                 }
@@ -42,16 +44,13 @@ export const checkNodeObjectKeyValue = (
             break;
         case 'ids':
             // Check if the node's ID is included in the provided list of IDs.
-            if (
-                node.id &&
-                objectValues.includes(node.id.trim().toLowerCase())
-            ) {
+            if (el.id && objectValues.includes(el.id.trim().toLowerCase())) {
                 exists = true;
             }
             break;
         case 'classname': {
             // Support explicit key 'className'
-            const classList: string[] = (node?.className || '')
+            const classList: string[] = (el?.className || '')
                 .toString()
                 .split(/\s+/)
                 .filter(Boolean);
@@ -61,7 +60,7 @@ export const checkNodeObjectKeyValue = (
             break;
         }
         case 'textcontent': {
-            const text = (node?.textContent ?? '').toString();
+            const text = (el?.textContent ?? '').toString();
             if (text && objectValues.includes(text)) {
                 exists = true;
             }
@@ -70,8 +69,8 @@ export const checkNodeObjectKeyValue = (
         default:
             // Treat unknown key as attribute name and compare value equality
             try {
-                if (node && typeof node.getAttribute === 'function') {
-                    const attrVal = node.getAttribute(key);
+                if (el && typeof el.getAttribute === 'function') {
+                    const attrVal = el.getAttribute(key);
                     if (attrVal != null && objectValues.includes(attrVal)) {
                         exists = true;
                     }

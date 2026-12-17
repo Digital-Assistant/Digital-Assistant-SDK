@@ -7,6 +7,8 @@
  * - saving/committing changes
  */
 
+import type { AppDispatch, RootState } from '../store';
+import type { FormFields } from '../store/slices/editableStepFormSlice';
 import {
     startStepEditing,
     updateDraftChanges,
@@ -15,6 +17,7 @@ import {
     cancelStepEditing,
     setAllErrors,
 } from '../store/slices/editableStepFormSlice';
+import type { StepRecordInput, UserClickNode } from '../models/RecordingModels';
 import {
     validateStepNameWithProfanity,
     saveStepChanges,
@@ -22,15 +25,32 @@ import {
     SaveStepParams,
 } from './StepEditingService';
 
+export interface WorkflowEditableStepForm {
+    formFields: Pick<FormFields, 'stepEditValue'> & Partial<FormFields>;
+    currentEditingIndex?: number | null;
+    isUpdateMode: boolean;
+    recordingId?: number | null;
+    editingWorkflow?: { validationCompleted: boolean; [key: string]: unknown };
+}
+
+export interface WorkflowStateSnapshot {
+    editableStepForm?: WorkflowEditableStepForm;
+    core?: { editableStepForm?: WorkflowEditableStepForm };
+}
+
+export type WorkflowGetState = () => RootState | WorkflowStateSnapshot;
+
 /**
  * Initiate editing for a specific step
  */
-export const initiateStepEditing = (
-    dispatch: Function,
+export const initiateStepEditing = <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    dispatch: AppDispatch,
     index: number,
-    stepData: any,
+    stepData: TStep,
     recordingId: number,
-) => {
+): void => {
     dispatch(
         startStepEditing({
             index,
@@ -43,7 +63,10 @@ export const initiateStepEditing = (
 /**
  * Update step draft data (temporary storage)
  */
-export const updateStepDraft = (dispatch: Function, changes: any) => {
+export const updateStepDraft = (
+    dispatch: AppDispatch,
+    changes: Partial<FormFields> | Record<string, unknown>,
+): void => {
     dispatch(updateDraftChanges(changes));
 };
 
@@ -51,18 +74,19 @@ export const updateStepDraft = (dispatch: Function, changes: any) => {
  * Validate the current step draft
  */
 export const validateStepForSave = async (
-    dispatch: Function,
-    getState: Function,
+    dispatch: AppDispatch,
+    getState: WorkflowGetState,
 ): Promise<ServiceResult> => {
-    const state = getState();
+    const state = getState() as WorkflowStateSnapshot;
     // Access the slice state - assuming it's available at state.editableStepForm
-    const formState = state.editableStepForm || state.core?.editableStepForm;
+    const formState: WorkflowEditableStepForm | undefined =
+        state.editableStepForm || state.core?.editableStepForm;
 
     if (!formState) {
         return { success: false, error: 'Form state not found' };
     }
 
-    const { formFields, isUpdateMode } = formState;
+    const { formFields } = formState;
 
     dispatch(startValidation());
 
@@ -87,13 +111,17 @@ export const validateStepForSave = async (
 /**
  * Commit validated changes to the server/persistent storage
  */
-export const commitValidatedChanges = async (
-    dispatch: Function,
-    getState: Function,
-    recordData: any[],
-): Promise<ServiceResult> => {
-    const state = getState();
-    const formState = state.editableStepForm || state.core?.editableStepForm;
+export const commitValidatedChanges = async <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    dispatch: AppDispatch,
+    getState: WorkflowGetState,
+    recordData: TStep[],
+): Promise<ServiceResult<TStep[]>> => {
+    void dispatch;
+    const state = getState() as WorkflowStateSnapshot;
+    const formState: WorkflowEditableStepForm | undefined =
+        state.editableStepForm || state.core?.editableStepForm;
 
     if (!formState) {
         return { success: false, error: 'Form state not found' };
@@ -107,13 +135,13 @@ export const commitValidatedChanges = async (
         editingWorkflow,
     } = formState;
 
-    if (!editingWorkflow.validationCompleted) {
+    if (!editingWorkflow?.validationCompleted) {
         return { success: false, error: 'Validation not completed' };
     }
 
-    const saveParams: SaveStepParams = {
+    const saveParams: SaveStepParams<TStep> = {
         recordData,
-        index: currentEditingIndex!,
+        index: currentEditingIndex ?? 0,
         stepEditValue: formFields.stepEditValue,
         isUpdateMode,
         recordingId: recordingId || undefined,
@@ -121,19 +149,12 @@ export const commitValidatedChanges = async (
 
     const result = await saveStepChanges(saveParams);
 
-    if (result.success) {
-        // We don't automatically reset editing here, letting the UI decide when to close
-        // But we could dispatch an action to update the "original" data to the new saved data
-        // to allow further editing
-        // For now, let's just return the result
-    }
-
     return result;
 };
 
 /**
  * Cancel editing and revert changes
  */
-export const cancelAndRevertChanges = (dispatch: Function) => {
+export const cancelAndRevertChanges = (dispatch: AppDispatch): void => {
     dispatch(cancelStepEditing());
 };

@@ -1,4 +1,4 @@
-import { StorageUtil } from '../StorageUtil';
+import { StorageUtil, UDAStorageService } from '../StorageUtil';
 
 describe('StorageUtil', () => {
     beforeEach(async () => {
@@ -151,6 +151,80 @@ describe('StorageUtil extension storage routing', () => {
             ).toBeUndefined();
             expect(consoleErrorSpy).toHaveBeenCalled();
             window.localStorage.clear();
+        });
+    });
+
+    describe('UDAStorageService compatibility wrapper', () => {
+        beforeEach(async () => {
+            await UDAStorageService.clear();
+        });
+
+        it('adds, sets, gets, removes, and clears values', async () => {
+            await UDAStorageService.add('val-1', 'compat-1');
+            expect(await UDAStorageService.get('compat-1')).toBe('val-1');
+
+            await UDAStorageService.set('compat-2', 'val-2');
+            expect(await UDAStorageService.get('compat-2')).toBe('val-2');
+
+            await UDAStorageService.remove('compat-1');
+            expect(await UDAStorageService.get('compat-1')).toBeNull();
+
+            await UDAStorageService.clear();
+            expect(await UDAStorageService.get('compat-2')).toBeNull();
+        });
+    });
+
+    describe('extension storage async/sync routing', () => {
+        afterEach(() => {
+            jest.dontMock('../detect');
+            jest.resetModules();
+        });
+
+        it('routes add, get, remove, clear, and setToStore through extension storage when plugin is enabled', async () => {
+            const consoleWarnSpy = jest
+                .spyOn(console, 'warn')
+                .mockImplementation(() => {});
+            jest.resetModules();
+            jest.doMock('../detect', () => ({
+                ...jest.requireActual('../detect'),
+                getEnablePlugin: () => true,
+                getBrowserVar: () => ({ storage: { local } }),
+            }));
+            const { StorageUtil: FreshStorageUtil } =
+                await import('../StorageUtil');
+            FreshStorageUtil.UDABrowserPlugin = true;
+            local.get.mockResolvedValueOnce({
+                extKey: JSON.stringify({ ok: true }),
+            });
+
+            await FreshStorageUtil.add({ ok: true }, 'extKey');
+            expect(local.set).toHaveBeenCalledWith({
+                extKey: JSON.stringify({ ok: true }),
+            });
+
+            await expect(FreshStorageUtil.get('extKey', true)).resolves.toEqual(
+                {
+                    ok: true,
+                },
+            );
+            expect(
+                FreshStorageUtil.getFromStore('extKey', false),
+            ).toBeUndefined();
+            expect(consoleWarnSpy).toHaveBeenCalled();
+
+            FreshStorageUtil.setToStore({ ok: 2 }, 'extSyncKey', false);
+            expect(local.set).toHaveBeenCalledWith({
+                extSyncKey: JSON.stringify({ ok: 2 }),
+            });
+
+            await FreshStorageUtil.remove('extKey');
+            expect(local.remove).toHaveBeenCalledWith(['extKey']);
+
+            await FreshStorageUtil.clear();
+            expect(local.clear).toHaveBeenCalled();
+
+            FreshStorageUtil.UDABrowserPlugin = false;
+            consoleWarnSpy.mockRestore();
         });
     });
 });

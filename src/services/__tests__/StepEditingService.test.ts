@@ -2,22 +2,14 @@ import {
     validateStepNameWithProfanity,
     updateStepMetadata,
     saveStepChanges,
-    updateStepType,
     toggleSkipDuringPlay,
-    togglePersonalInfo,
-    updateTooltipMetadata,
-    updateDelayTimeMetadata,
 } from '../StepEditingService';
 import {
     profanityCheck,
     updateRecordClicks,
     updateSequnceIndex,
 } from '../RecordService';
-import {
-    validateStepName,
-    validateTooltip,
-    validateDelayTime,
-} from '../../util/validation/formValidators';
+import { validateStepName } from '../../util/validation/formValidators';
 
 jest.mock('../RecordService');
 jest.mock('../../util/validation/formValidators');
@@ -140,7 +132,7 @@ describe('StepEditingService', () => {
             const result = await saveStepChanges(params);
 
             expect(result.success).toBe(true);
-            expect(result.data[0].clickednodename).toBe('new name');
+            expect(result.data?.[0]?.clickednodename).toBe('new name');
             expect(updateRecordClicks).toHaveBeenCalled();
             expect(updateSequnceIndex).toHaveBeenCalledWith(123);
         });
@@ -163,7 +155,7 @@ describe('StepEditingService', () => {
             const result = await saveStepChanges(params);
 
             expect(result.success).toBe(true);
-            expect(result.data[0].clickednodename).toBe('new name');
+            expect(result.data?.[0]?.clickednodename).toBe('new name');
             expect(updateRecordClicks).not.toHaveBeenCalled();
         });
     });

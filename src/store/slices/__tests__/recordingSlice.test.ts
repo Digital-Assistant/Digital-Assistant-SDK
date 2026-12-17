@@ -118,7 +118,73 @@ describe('recordingSlice', () => {
             expect(newState).toEqual(persistedState);
             expect(mockStorageUtil.get).toHaveBeenCalledWith(
                 CONFIG_MOCK.RECORDING_SEQUENCE_REDUX,
-                false,
+                true,
+            );
+        });
+
+        it('async initialization parses a JSON string returned from storage', async () => {
+            const persistedState: RecordingState = {
+                ...defaultRecordingState,
+                isRecording: true,
+                isPlaying: 'on',
+                recSequenceData: [{ id: 2, action: 'input' }],
+            };
+            const { reducer } = getFreshSliceModule(
+                JSON.stringify(persistedState),
+            );
+            const store = {
+                getState: () => ({ recording: defaultRecordingState }),
+                dispatch: jest.fn(),
+            };
+
+            const action = await initializeRecordingState()(
+                store.dispatch,
+                store.getState,
+                undefined,
+            );
+
+            expect(action.payload).toEqual(persistedState);
+            const newState = reducer(defaultRecordingState, action);
+            expect(newState).toEqual(persistedState);
+            expect(mockStorageUtil.get).toHaveBeenCalledWith(
+                CONFIG_MOCK.RECORDING_SEQUENCE_REDUX,
+                true,
+            );
+        });
+
+        it('async initialization returns default state when storage has null', async () => {
+            getFreshSliceModule(null);
+            const store = {
+                getState: () => ({ recording: defaultRecordingState }),
+                dispatch: jest.fn(),
+            };
+
+            const action = await initializeRecordingState()(
+                store.dispatch,
+                store.getState,
+                undefined,
+            );
+
+            expect(action.payload).toEqual(defaultRecordingState);
+        });
+
+        it('async initialization falls back to defaults on malformed JSON string', async () => {
+            getFreshSliceModule('{not-valid-json');
+            const store = {
+                getState: () => ({ recording: defaultRecordingState }),
+                dispatch: jest.fn(),
+            };
+
+            const action = await initializeRecordingState()(
+                store.dispatch,
+                store.getState,
+                undefined,
+            );
+
+            expect(action.payload).toEqual(defaultRecordingState);
+            expect(consoleErrorSpy).toHaveBeenCalledWith(
+                'Error loading recording state from storage:',
+                expect.any(SyntaxError),
             );
         });
 
@@ -129,7 +195,7 @@ describe('recordingSlice', () => {
                 unknownProperty: 'value', // Extra property
             };
 
-            const { reducer } = getFreshSliceModule(malformedState);
+            getFreshSliceModule(malformedState);
             const store = {
                 getState: () => ({ recording: defaultRecordingState }),
                 dispatch: jest.fn(),
@@ -149,12 +215,12 @@ describe('recordingSlice', () => {
             expect(action.payload).toEqual(expectedState);
             expect(mockStorageUtil.get).toHaveBeenCalledWith(
                 CONFIG_MOCK.RECORDING_SEQUENCE_REDUX,
-                false,
+                true,
             );
         });
 
         it('handles errors during state loading from storage gracefully', async () => {
-            const { reducer } = getFreshSliceModule(null, true); // Pass true to throwErrorOnLoad
+            getFreshSliceModule(null, true); // Pass true to throwErrorOnLoad
             const store = {
                 getState: () => ({ recording: defaultRecordingState }),
                 dispatch: jest.fn(),
@@ -263,6 +329,83 @@ describe('recordingSlice', () => {
                 resetRecordingState(),
             );
             expect(newState).toEqual(defaultRecordingState);
+        });
+    });
+
+    describe('recordingSlice real StorageUtil JSON round-trip', () => {
+        afterEach(() => {
+            window.localStorage.clear();
+            jest.dontMock('../../../util/storage');
+            jest.dontMock('../../../config');
+            jest.resetModules();
+        });
+
+        it('hydrates state persisted via StorageUtil.setToStore', async () => {
+            jest.resetModules();
+            jest.doMock('../../../util/storage', () =>
+                jest.requireActual('../../../util/storage'),
+            );
+            jest.doMock('../../../config', () =>
+                jest.requireActual('../../../config'),
+            );
+
+            const { StorageUtil: RealStorageUtil } =
+                await import('../../../util/storage');
+            const { CONFIG: RealConfig } = await import('../../../config');
+            const sliceMod = await import('../recordingSlice');
+
+            const persisted: RecordingState = {
+                ...defaultRecordingState,
+                isRecording: true,
+                playDelay: '1500',
+                recSequenceData: [{ id: 10, action: 'click' }],
+            };
+
+            window.localStorage.clear();
+            RealStorageUtil.setToStore(
+                persisted,
+                RealConfig.RECORDING_SEQUENCE_REDUX,
+                false,
+            );
+            expect(
+                typeof window.localStorage.getItem(
+                    RealConfig.RECORDING_SEQUENCE_REDUX,
+                ),
+            ).toBe('string');
+
+            const action = await sliceMod.initializeRecordingState()(
+                jest.fn(),
+                () => ({ recording: defaultRecordingState }),
+                undefined,
+            );
+
+            expect(action.payload).toEqual(persisted);
+        });
+
+        it('falls back to default state when localStorage contains malformed JSON', async () => {
+            jest.resetModules();
+            jest.doMock('../../../util/storage', () =>
+                jest.requireActual('../../../util/storage'),
+            );
+            jest.doMock('../../../config', () =>
+                jest.requireActual('../../../config'),
+            );
+
+            const { CONFIG: RealConfig } = await import('../../../config');
+            const sliceMod = await import('../recordingSlice');
+
+            window.localStorage.setItem(
+                RealConfig.RECORDING_SEQUENCE_REDUX,
+                '{corrupted-json',
+            );
+
+            const action = await sliceMod.initializeRecordingState()(
+                jest.fn(),
+                () => ({ recording: defaultRecordingState }),
+                undefined,
+            );
+
+            expect(action.payload).toEqual(defaultRecordingState);
         });
     });
 });

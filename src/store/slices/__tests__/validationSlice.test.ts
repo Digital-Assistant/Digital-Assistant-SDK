@@ -46,6 +46,7 @@ describe('validationSlice', () => {
         jest.resetModules(); // Clear module cache
         localStorageMock.clear(); // Clear localStorage mock state
         localStorageMock.getItem.mockClear();
+        localStorageMock.setItem.mockClear();
         consoleErrorSpy.mockClear();
 
         if (throwErrorOnLoad) {
@@ -116,16 +117,9 @@ describe('validationSlice', () => {
         );
     });
 
-    it('should handle localStorage errors gracefully when saving state', () => {
-        localStorageMock.setItem.mockImplementation(() => {
-            throw new Error('localStorage write error');
-        });
+    it('should keep reducers pure without calling localStorage.setItem directly', () => {
         const state = reducer(defaultInitialState, startValidation(1));
-        expect(consoleErrorSpy).toHaveBeenCalledWith(
-            'Error saving validationState to storage:',
-            expect.any(Error),
-        );
-        // State should still be updated even if saving fails
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
         expect(state.recordingId).toBe(1);
     });
 
@@ -141,10 +135,7 @@ describe('validationSlice', () => {
             startValidation(recordingId),
         );
         expect(newState).toEqual(expectedState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'validationState',
-            JSON.stringify(expectedState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle markValidationCompleted', () => {
@@ -159,10 +150,7 @@ describe('validationSlice', () => {
         };
         const newState = reducer(currentState, markValidationCompleted());
         expect(newState).toEqual(expectedState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'validationState',
-            JSON.stringify(expectedState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle resetValidationState', () => {
@@ -173,9 +161,6 @@ describe('validationSlice', () => {
         };
         const newState = reducer(currentState, resetValidationState());
         expect(newState).toEqual(defaultInitialState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'validationState',
-            JSON.stringify(defaultInitialState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 });

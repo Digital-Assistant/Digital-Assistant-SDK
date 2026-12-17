@@ -1,4 +1,5 @@
 import { UDAConsoleLogger } from '../error';
+import type { ClickTrackingEntry } from '../../global';
 // This module defines a function to add DOM elements to a global click tracking array.
 // It includes a list of HTML tags that should be ignored to avoid tracking irrelevant elements.
 
@@ -28,39 +29,46 @@ export const ignoreTags = [
  * Adds a DOM element to the global `UDAClickObjects` array for tracking.
  * @param node The DOM element to be added.
  */
-export const AddToClickObjects = (node: any) => {
+export const AddToClickObjects = (node: unknown) => {
     try {
         // Ensure that the global `UDAClickObjects` store exists and is an array.
-        // @ts-ignore - This is provided by the runtime environment (headers.ts also initializes it in the browser).
         if (!Array.isArray(window.UDAClickObjects)) {
-            // @ts-ignore
             window.UDAClickObjects = [];
         }
 
-        // Create a click object to store the element and its ID.
-        const clickObject: any = { element: node, id: '' };
-
         // Do not track the window object itself.
-        if (clickObject.element === window) {
+        if (node === window) {
             return;
         }
 
+        // Create a click object to store the element and its ID.
+        const clickObject: ClickTrackingEntry = {
+            element: node as Node | null,
+            id: '',
+        };
+
+        const domElement = node as {
+            tagName?: string;
+            classList?: DOMTokenList;
+        } | null;
+
         // The element must have a tagName to be considered for tracking. This filters out plain objects.
-        if (typeof clickObject?.element?.tagName === 'undefined') {
+        if (typeof domElement?.tagName === 'undefined') {
             return;
         }
 
         // Normalize the tag name to lowercase for consistent checking.
-        const tag: string = String(
-            clickObject?.element?.tagName || '',
-        ).toLowerCase();
+        const tag: string = String(domElement.tagName || '').toLowerCase();
         // If the tag is in the ignore list, do not track it.
         if (tag && ignoreTags.indexOf(tag) !== -1) {
             return;
         }
 
         // If the element has the 'uda_exclude' class, do not track it.
-        if (node?.classList && node.classList.contains('uda_exclude')) {
+        if (
+            domElement.classList &&
+            domElement.classList.contains('uda_exclude')
+        ) {
             return;
         }
 
@@ -68,7 +76,9 @@ export const AddToClickObjects = (node: any) => {
         // Prefer using `isSameNode` for comparison if available, otherwise fall back to strict equality.
         for (let i = 0; i < window.UDAClickObjects.length; i++) {
             try {
-                const existing = window.UDAClickObjects[i]?.element;
+                const existing = window.UDAClickObjects[i]?.element as {
+                    isSameNode?: (other: unknown) => boolean;
+                } | null;
                 if (!existing) continue;
                 // Use `isSameNode` if it's a function on the existing element.
                 if (typeof existing.isSameNode === 'function') {
@@ -78,7 +88,7 @@ export const AddToClickObjects = (node: any) => {
                 } else if (existing === clickObject.element) {
                     return; // Fallback to strict equality for older environments.
                 }
-            } catch (_) {
+            } catch {
                 // Ignore any unexpected or invalid entries and continue checking others.
             }
         }
@@ -87,7 +97,7 @@ export const AddToClickObjects = (node: any) => {
         clickObject.id = window.UDAClickObjects.length;
         // Add the new click object to the global tracking array.
         window.UDAClickObjects.push(clickObject);
-    } catch (e) {
+    } catch {
         // Log an error if the clickable object cannot be processed.
         UDAConsoleLogger.info(
             'Unable to process clickable object - ' + node,

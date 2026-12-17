@@ -66,7 +66,7 @@ jest.mock('parse-domain', () => {
         Private: 'PRIVATE',
     } as const;
 
-    const parseDomain = jest.fn((_input: string | URL) => ({
+    const parseDomain = jest.fn(() => ({
         type: ParseResultType.Listed,
         domain: 'example',
         topLevelDomains: ['com'],

@@ -69,19 +69,22 @@ export class TranslateService {
                     );
             }
 
-            const response: ApiResponse<any> =
-                await this.apiClient.get(posturl);
+            const response: ApiResponse<{
+                translations?: Array<{ translatedText: string }>;
+            }> = await this.apiClient.get(posturl);
 
-            if (response?.data?.translations?.length > 0) {
+            if (
+                response?.data?.translations &&
+                response.data.translations.length > 0
+            ) {
                 return response.data.translations[0].translatedText;
             }
 
             throw new Error('Failed to translate');
-        } catch (error: any) {
-            this.errorLogger.error(
-                `Error in translateText: ${error.message}`,
-                error,
-            );
+        } catch (error) {
+            const message =
+                error instanceof Error ? error.message : String(error);
+            this.errorLogger.error(`Error in translateText: ${message}`, error);
             throw error;
         }
     }

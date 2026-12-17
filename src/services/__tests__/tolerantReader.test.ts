@@ -5,16 +5,29 @@ import { apiClient } from '../apiClient';
 import {
     fetchStatuses,
     finalSaveSequence,
+    postRecordSequenceData,
+    prepareRecordSequencePayload,
     profanityCheck,
     recordClicks,
     recordSequence,
     updateRecordClicks,
+    updateRecordSequenceData,
     updateRecording,
     updateSequnceIndex,
     deleteRecording,
 } from '../RecordService';
 import { fetchRecord, fetchSearchResults } from '../SearchService';
-import { validateStepNameWithProfanity } from '../StepEditingService';
+import {
+    saveStepChanges,
+    togglePersonalInfo,
+    toggleSkipDuringPlay,
+    updateCustomMetadata,
+    updateDelayTimeMetadata,
+    updateStepName,
+    updateStepType,
+    updateTooltipMetadata,
+    validateStepNameWithProfanity,
+} from '../StepEditingService';
 import { TranslateService } from '../TranslateService';
 import { recordUserClickData } from '../trackingService';
 import { getVoteRecord, vote } from '../UserVote';
@@ -35,6 +48,11 @@ import { UDABindAuthenticatedAccount } from '../../util/user/UDABindAuthenticate
 import type { DigitalAssistantConfiguration } from '../../DigitalAssistantConfiguration';
 import type { ErrorLoggerService } from '../ErrorLoggerService';
 import type { UDASessionData } from '../../models/UDASessionData';
+import type { UserClickNode } from '../../models/RecordingModels';
+import type {
+    RecordedObjectData,
+    RecordedStepMeta,
+} from '../../models/RecordedObjectData';
 
 const EXTRA = { addedLater: { nested: [1, 'two'] } };
 
@@ -116,9 +134,9 @@ describe('Tolerant reader', () => {
         store.dispatch(setSearchResults([result]));
         expect(getRecordingName(result)).toBe('Create order');
         expect(getRowObject(result).sequenceName).toBe('Create order');
-        expect(getObjData(result.userclicknodesSet[0].objectdata).meta).toEqual(
-            expect.objectContaining(EXTRA),
-        );
+        expect(
+            getObjData(result.userclicknodesSet?.[0]?.objectdata).meta,
+        ).toEqual(expect.objectContaining(EXTRA));
 
         store.dispatch(setSelectedRecordingDetails(result));
         StorageUtil.setToStore(result, CONFIG.SELECTED_RECORDING, false);
@@ -240,6 +258,336 @@ describe('Tolerant reader', () => {
             status: 418,
             data: problem,
             problem,
+        });
+    });
+});
+
+describe('Tolerant reader: typed recording and step-editing models', () => {
+    const originalGlobalConfig = window.UDAGlobalConfig;
+    let adapter: MockAdapter;
+
+    beforeAll(() => {
+        Object.assign(CustomConfig, {
+            realm: 'customer-realm',
+            clientId: 'customer-client',
+        });
+        window.UDAGlobalConfig = CustomConfig;
+        store.dispatch(setUserData({ id: 'user-1' }));
+    });
+
+    beforeEach(() => {
+        adapter = new MockAdapter(apiClient.getAxiosInstance());
+    });
+
+    afterEach(() => {
+        adapter.restore();
+    });
+
+    afterAll(() => {
+        store.dispatch(clearUserData());
+        Object.assign(CustomConfig, { realm: '', clientId: '' });
+        window.UDAGlobalConfig = originalGlobalConfig;
+    });
+
+    const parse = (objectdata: unknown) =>
+        JSON.parse(objectdata as string) as RecordedObjectData & {
+            meta: RecordedStepMeta;
+        };
+
+    describe('step editing keeps what it does not know', () => {
+        const recorded = (): UserClickNode[] => [
+            step(1),
+            // No objectdata at all
+            { id: 2, clickednodename: 'Cancel', ...EXTRA },
+            // objectdata without meta, and with a meta that is not an object
+            { id: 3, objectdata: JSON.stringify({ node: {}, ...EXTRA }) },
+            { id: 4, objectdata: JSON.stringify({ meta: 'broken' }) },
+            // Not JSON at all
+            { id: 5, objectdata: 'not json' },
+        ];
+
+        it('updates one metadata key and keeps unknown fields at every level', () => {
+            const [first] = updateCustomMetadata(recorded(), 0, 'tone', 'warm');
+            const data = parse(first.objectdata);
+
+            expect(data.meta).toEqual(
+                expect.objectContaining({
+                    ...EXTRA,
+                    displayText: 'Save',
+                    tone: 'warm',
+                    selectedElement: { systemTag: 'hologram' },
+                }),
+            );
+            expect(data.addedLater).toEqual(EXTRA.addedLater);
+            expect(first.addedLater).toEqual(EXTRA.addedLater);
+            expect(first.status).toBe('ARCHIVED_BY_FUTURE_SERVER');
+        });
+
+        it.each([
+            ['no objectdata', 1],
+            ['objectdata without meta', 2],
+            ['objectdata that is not JSON', 4],
+        ])('names a step with %s', (_label, index) => {
+            const updated = updateStepName(recorded(), index, 'Renamed');
+
+            expect(parse(updated[index].objectdata).meta.displayText).toBe(
+                'Renamed',
+            );
+            expect(updated[index].id).toBe(index + 1);
+            if (index === 2) {
+                expect(parse(updated[index].objectdata).addedLater).toEqual(
+                    EXTRA.addedLater,
+                );
+            }
+        });
+
+        it('leaves a step with a meta that is not an object unchanged', () => {
+            const consoleError = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => undefined);
+            const before = recorded();
+
+            const updated = updateStepName(before, 3, 'Renamed');
+
+            expect(updated).toEqual(recorded());
+            consoleError.mockRestore();
+        });
+
+        it('toggles flags, tooltip and delay on steps with unknown fields', () => {
+            let data = recorded();
+            data = toggleSkipDuringPlay(data, 0);
+            data = togglePersonalInfo(data, 0);
+            const tooltip = updateTooltipMetadata(data, 0, 'Hint');
+            const delay = updateDelayTimeMetadata(tooltip.data ?? [], 0, '2.5');
+
+            expect(tooltip.success).toBe(true);
+            expect(delay.success).toBe(true);
+            const meta = parse(delay.data?.[0].objectdata).meta;
+            expect(meta).toEqual(
+                expect.objectContaining({
+                    ...EXTRA,
+                    skipDuringPlay: true,
+                    isPersonal: true,
+                    tooltipInfo: 'Hint',
+                    slowPlaybackTime: 2.5,
+                }),
+            );
+        });
+
+        it('sets and clears the selected element type without losing other fields', () => {
+            const highlighted = updateStepType(recorded(), 0, 'Highlight');
+            expect(
+                parse(highlighted[0].objectdata).meta.selectedElement,
+            ).toEqual({ systemTag: 'highlight' });
+            expect(parse(highlighted[0].objectdata).meta.addedLater).toEqual(
+                EXTRA.addedLater,
+            );
+
+            const element = JSON.stringify({
+                inputElement: ['a', 'b'],
+                systemTag: 'dropDowns',
+                futureKey: { deep: true },
+            });
+            const typed = updateStepType(recorded(), 1, element);
+            expect(parse(typed[1].objectdata).meta.selectedElement).toEqual(
+                JSON.parse(element),
+            );
+
+            // Link clears only the system tag; an unknown field keeps the element
+            const linked = updateStepType(typed, 1, 'Link');
+            expect(parse(linked[1].objectdata).meta.selectedElement).toEqual({
+                inputElement: ['a', 'b'],
+                futureKey: { deep: true },
+            });
+            const unlinked = updateStepType(recorded(), 0, 'Link');
+            expect(
+                parse(unlinked[0].objectdata).meta.selectedElement,
+            ).toBeUndefined();
+        });
+
+        it('saves step changes without a backend call outside update mode', async () => {
+            const result = await saveStepChanges({
+                recordData: recorded(),
+                index: 0,
+                stepEditValue: 'Pay',
+                isUpdateMode: false,
+            });
+
+            expect(result.success).toBe(true);
+            expect(adapter.history.post).toHaveLength(0);
+            const saved = result.data?.[0];
+            expect(saved?.clickednodename).toBe('Pay');
+            expect(parse(saved?.objectdata).meta).toEqual(
+                expect.objectContaining({ ...EXTRA, displayText: 'Pay' }),
+            );
+            expect(saved?.addedLater).toEqual(EXTRA.addedLater);
+        });
+
+        it('saves step changes in update mode whatever the Server returns', async () => {
+            adapter
+                .onPost(/updateclickednode/)
+                .reply(200, { id: 1, rejected: 'FUTURE', ...EXTRA });
+            adapter.onPost(/reindex/).reply(200, { queued: true, ...EXTRA });
+
+            const result = await saveStepChanges({
+                recordData: recorded(),
+                index: 1,
+                stepEditValue: 'Cancel order',
+                isUpdateMode: true,
+                recordingId: 7,
+                slowPlaybackTime: 4,
+                skipDuringPlay: false,
+                isPersonal: false,
+                tooltipInfo: 'Careful',
+            });
+
+            expect(result.success).toBe(true);
+            const sent = JSON.parse(adapter.history.post[0].data);
+            expect(sent.id).toBe(2);
+            expect(sent.addedLater).toEqual(EXTRA.addedLater);
+            expect(parse(sent.objectdata).meta).toEqual({
+                displayText: 'Cancel order',
+                slowPlaybackTime: 4,
+                skipDuringPlay: false,
+                isPersonal: false,
+                tooltipInfo: 'Careful',
+            });
+        });
+
+        it('reports a failed update instead of throwing', async () => {
+            adapter.onPost(/updateclickednode/).reply(500, { future: true });
+
+            await expect(
+                saveStepChanges({
+                    recordData: recorded(),
+                    index: 0,
+                    stepEditValue: 'Pay',
+                    isUpdateMode: true,
+                    recordingId: 7,
+                }),
+            ).resolves.toEqual({
+                success: false,
+                error: 'Failed to update record in backend',
+            });
+        });
+    });
+
+    describe('recording payloads', () => {
+        it('prepares a payload from a bare request and keeps unknown fields', async () => {
+            // Nothing is stored yet: the storage reader logs and returns null
+            const consoleError = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => undefined);
+            const bare = await prepareRecordSequencePayload({});
+            consoleError.mockRestore();
+            expect(bare).toEqual(
+                expect.objectContaining({
+                    isIgnored: 0,
+                    isValid: 1,
+                    userclicknodelist: '',
+                    userclicknodesSet: [],
+                }),
+            );
+
+            const rich = await prepareRecordSequencePayload({
+                name: 'Create order',
+                domain: 'example.com',
+                userclicknodesSet: [step(1), step(2)],
+                additionalParams: { slowPlaybackTime: '2', ...EXTRA },
+                ...EXTRA,
+            });
+            expect(rich.userclicknodelist).toBe('1,2');
+            expect(rich.addedLater).toEqual(EXTRA.addedLater);
+            expect(rich.additionalParams).toEqual({
+                slowPlaybackTime: '2',
+                ...EXTRA,
+            });
+            expect(rich.userclicknodesSet).toEqual([step(1), step(2)]);
+        });
+
+        it('posts and updates a sequence whose responses carry unknown fields', async () => {
+            adapter.onPost(/recordsequencedata/).reply(200, SEQUENCE);
+
+            await expect(
+                postRecordSequenceData({
+                    name: 'Create order',
+                    domain: 'example.com',
+                    userclicknodesSet: [step(1)],
+                }),
+            ).resolves.toEqual(SEQUENCE);
+            await expect(
+                updateRecordSequenceData({
+                    id: 7,
+                    domain: 'example.com',
+                    userclicknodesSet: [step(1)],
+                }),
+            ).resolves.toEqual(SEQUENCE);
+
+            const sent = JSON.parse(adapter.history.post[0].data);
+            expect(sent.usersessionid).toBe('user-1');
+            expect(sent.userclicknodesSet).toHaveLength(1);
+        });
+
+        it('saves a recording whose steps already have ids without extra calls', async () => {
+            adapter.onPost(/recordsequencedata/).reply(200, {});
+
+            const { response, updatedRecordData } = await finalSaveSequence(
+                { name: 'Create order' },
+                [{ id: 9, ...EXTRA }],
+            );
+
+            expect(response).toEqual({});
+            expect(updatedRecordData).toEqual([{ id: 9, ...EXTRA }]);
+            expect(adapter.history.post).toHaveLength(1);
+        });
+
+        it('stops the final save when the Server answers a step without an id', async () => {
+            jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            adapter.onPost(/clickednode/).reply(200, { ...EXTRA });
+
+            await expect(
+                finalSaveSequence({ name: 'Create order' }, [
+                    { clickednodename: 'Save' },
+                ]),
+            ).rejects.toThrow('Failed to record click at index 0');
+            expect(adapter.history.post).toHaveLength(1);
+            (console.error as jest.Mock).mockRestore();
+        });
+    });
+
+    describe('search', () => {
+        it('reads results that omit every optional field', async () => {
+            adapter.onGet(/search/).reply(200, [{}, { id: 3 }]);
+
+            await expect(
+                fetchSearchResults({ domain: 'example.com', page: 0 }),
+            ).resolves.toEqual([{}, { id: 3 }]);
+        });
+
+        it('sends additionalParams as text or as an object and reads unknown fields back', async () => {
+            adapter.onGet(/search\/withPermissions/).reply(200, [SEQUENCE]);
+
+            for (const additionalParams of [
+                JSON.stringify({ role: 'admin' }),
+                { role: 'admin' } as unknown as string,
+            ]) {
+                await expect(
+                    fetchSearchResults({
+                        domain: 'example.com',
+                        page: 0,
+                        additionalParams,
+                    }),
+                ).resolves.toEqual([SEQUENCE]);
+            }
+            expect(adapter.history.get).toHaveLength(2);
+        });
+
+        it('reads a fetched record that omits every optional field', async () => {
+            adapter.onGet(/search\/8/).reply(200, {});
+
+            await expect(
+                fetchRecord({ id: '8', domain: 'example.com' }),
+            ).resolves.toEqual({});
         });
     });
 });

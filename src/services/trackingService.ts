@@ -1,6 +1,7 @@
 import { apiClient } from './apiClient';
 import { ENDPOINT } from '../config/endpoints';
-import { getSessionKey, getUserSessionId, getUserId } from './userService';
+import { getUserId } from './userService';
+import type { ClickTrackRequest } from '../models/RecordingModels';
 
 /**
  * Records user click data for analytics and tracking
@@ -12,7 +13,7 @@ export const recordUserClickData = async (
     clickType = 'sequencerecord',
     clickedName = '',
     recordId: number = 0,
-): Promise<any> => {
+): Promise<unknown> => {
     try {
         const payload = {
             usersessionid: await getUserId(),
@@ -36,7 +37,9 @@ export const recordUserClickData = async (
  * Sends user click event data to the server
  * @param payload - Click event payload
  */
-export const userClick = async (payload: any): Promise<any> => {
+export const userClick = async (
+    payload: ClickTrackRequest,
+): Promise<unknown> => {
     try {
         const response = await apiClient.put(ENDPOINT.UserClick, payload);
         return response.data;

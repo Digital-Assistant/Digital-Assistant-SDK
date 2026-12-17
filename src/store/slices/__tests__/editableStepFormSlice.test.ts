@@ -259,4 +259,70 @@ describe('editableStepFormSlice', () => {
         expect(state.errors.tooltipError).toBe(true);
         expect(state.errors.stepInputError).toBe(false);
     });
+
+    it('should handle invalid JSON objectdata in initializeFormForStep without throwing', () => {
+        const consoleSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        const state = reducer(
+            undefined,
+            actions.initializeFormForStep({
+                item: { objectdata: '{bad-json', clickednodename: 'Fallback' },
+                index: 0,
+                isUpdateMode: false,
+            }),
+        );
+        expect(state.formFields.stepEditValue).toBe('Fallback');
+        expect(consoleSpy).toHaveBeenCalled();
+        consoleSpy.mockRestore();
+    });
+
+    it('should update draftChanges objectdata when updateStepName runs in update mode', () => {
+        const started = reducer(
+            undefined,
+            actions.startStepEditing({
+                index: 0,
+                stepData: {
+                    objectdata: JSON.stringify({
+                        meta: { displayText: 'Old' },
+                    }),
+                    clickednodename: 'Old',
+                },
+                recordingId: 9,
+            }),
+        );
+        const updated = reducer(started, actions.updateStepName('New Step'));
+        expect(updated.formFields.stepEditValue).toBe('New Step');
+        expect(updated.editingWorkflow.validationRequired).toBe(true);
+        expect(updated.editingWorkflow.validationCompleted).toBe(false);
+        expect(updated.editingWorkflow.draftChanges.clickednodename).toBe(
+            'New Step',
+        );
+        expect(
+            JSON.parse(updated.editingWorkflow.draftChanges.objectdata).meta
+                .displayText,
+        ).toBe('New Step');
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
+    });
+
+    it('should handle invalid draft objectdata when updateStepName runs in update mode', () => {
+        const consoleSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        const started = reducer(
+            undefined,
+            actions.startStepEditing({
+                index: 0,
+                stepData: {
+                    objectdata: '{bad-json',
+                    clickednodename: 'Old',
+                },
+                recordingId: 9,
+            }),
+        );
+        const updated = reducer(started, actions.updateStepName('Recovered'));
+        expect(updated.formFields.stepEditValue).toBe('Recovered');
+        expect(consoleSpy).toHaveBeenCalled();
+        consoleSpy.mockRestore();
+    });
 });

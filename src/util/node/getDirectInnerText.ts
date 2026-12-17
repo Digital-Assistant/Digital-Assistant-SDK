@@ -6,16 +6,22 @@
  * @param element The DOM element from which to extract the text.
  * @returns The direct inner text of the element, with whitespace normalized. Returns an empty string if no text is found.
  */
-export const getDirectInnerText = (element: any): string => {
+export const getDirectInnerText = (element: unknown): string => {
     try {
         if (!element) return '';
 
+        const el = element as {
+            innerText?: string;
+            textContent?: string | null;
+            firstChild?: ChildNode | null;
+        };
+
         // Prefer using native properties like `innerText` or `textContent` if they are available and not empty.
         const direct =
-            typeof element.innerText === 'string' && element.innerText !== ''
-                ? element.innerText
-                : typeof element.textContent === 'string'
-                  ? element.textContent
+            typeof el.innerText === 'string' && el.innerText !== ''
+                ? el.innerText
+                : typeof el.textContent === 'string'
+                  ? el.textContent
                   : '';
 
         if (direct && direct.trim().length > 0) {
@@ -25,29 +31,28 @@ export const getDirectInnerText = (element: any): string => {
 
         // Fallback: Recursively collect text from immediate child nodes.
         const collected: string[] = [];
-        let child = element.firstChild;
+        let child: ChildNode | null | undefined = el.firstChild;
         while (child) {
             // Node type 3 is a TEXT_NODE.
-            if ((child as any).nodeType === 3) {
-                const val = (child as any).nodeValue ?? '';
+            if (child.nodeType === 3) {
+                const val = child.nodeValue ?? '';
                 if (val && String(val).trim().length > 0) {
                     collected.push(String(val));
                 }
             }
             // Node type 1 is an ELEMENT_NODE.
-            else if ((child as any).nodeType === 1) {
+            else if (child.nodeType === 1) {
                 const ii = getDirectInnerText(child);
                 if (ii && ii.length > 0) {
                     collected.push(ii);
                 }
             }
             // Move to the next sibling.
-            // @ts-ignore
-            child = (child as any).nextSibling;
+            child = child.nextSibling;
         }
         // Join the collected text parts and normalize whitespace.
         return collected.join(' ').replace(/\s+/g, ' ').trim();
-    } catch (_) {
+    } catch {
         // In case of an error, return an empty string.
         return '';
     }

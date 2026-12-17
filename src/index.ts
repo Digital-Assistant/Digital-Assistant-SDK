@@ -1,6 +1,6 @@
 import 'setimmediate';
 import './util/translate/i18n/';
-import type { AppDispatch, RootState } from './store';
+import type { RootState } from './store';
 import { store } from './store';
 import { apiClient } from './services';
 import { TranslateService } from './services/TranslateService';
@@ -49,7 +49,6 @@ export class DigitalAssistantCore {
     private unsubscribeCallback: (() => void) | null = null;
     private translateService: TranslateService;
     private errorLogger: ErrorLoggerService;
-    private lastRecordingRef: any = null;
 
     constructor(config: DigitalAssistantConfiguration) {
         UDAConsoleLogger.info('Digital Assistant SDK Core initialized', 3);
@@ -76,7 +75,7 @@ export class DigitalAssistantCore {
     }
 
     getState(): RootState {
-        return (store as any).getState();
+        return store.getState();
     }
 
     dispatch(action: any): any {
@@ -84,8 +83,8 @@ export class DigitalAssistantCore {
     }
 
     subscribe(callback: (state: RootState) => void): () => void {
-        return (store as any).subscribe(() => {
-            callback((store as any).getState());
+        return store.subscribe(() => {
+            callback(store.getState());
         });
     }
 
@@ -97,7 +96,7 @@ export class DigitalAssistantCore {
     }
 
     getSliceState<T extends keyof RootState>(sliceName: T): RootState[T] {
-        return (store as any).getState()[sliceName];
+        return store.getState()[sliceName];
     }
 
     getApiClient() {

@@ -7,7 +7,7 @@ export const clickableElementExists = (compareNode: HTMLElement) => {
 
         // Now iterate through the array efficiently
         for (const element of window.udanSelectedNodes) {
-            if (element.isSameNode(compareNode)) {
+            if ((element as Node).isSameNode(compareNode)) {
                 return true; // Found a match, no need to continue
             }
         }

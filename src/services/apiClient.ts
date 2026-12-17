@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { store } from '../store';
 import type { RootState } from '../store';
-import { specialNodes, trigger } from '../util';
+import { specialNodes } from '../util/specialNodes';
+import { trigger } from '../util/node/events';
 import {
     assertAuthConfig,
     getRuntimeConfig,
@@ -48,6 +49,32 @@ export interface ApiError {
     problem?: ProblemDetails;
 }
 
+type AxiosClientInstance = ReturnType<typeof axios.create>;
+type AxiosRequestOptions = Parameters<AxiosClientInstance['get']>[1] &
+    Record<string, unknown>;
+type RequestInterceptorFn = NonNullable<
+    Parameters<AxiosClientInstance['interceptors']['request']['use']>[0]
+>;
+type RequestInterceptorConfig = Parameters<RequestInterceptorFn>[0] & {
+    udaServer?: string;
+};
+type ResponseInterceptorResult = Parameters<
+    NonNullable<
+        Parameters<AxiosClientInstance['interceptors']['response']['use']>[0]
+    >
+>[0];
+interface AxiosErrorLike {
+    message: string;
+    code?: string;
+    config?: { udaServer?: string };
+    response?: {
+        status: number;
+        statusText: string;
+        data: unknown;
+        headers?: Record<string, string | undefined>;
+    };
+}
+
 /**
  * Central API Client for Digital Assistant SDK
  *
@@ -72,7 +99,7 @@ export interface ApiError {
  * ```
  */
 export class ApiClient {
-    private axiosInstance: any;
+    private axiosInstance: AxiosClientInstance;
     private config: ApiClientConfig;
 
     constructor(config: ApiClientConfig = {}) {
@@ -102,9 +129,14 @@ export class ApiClient {
      */
     private setupRequestInterceptor(): void {
         this.axiosInstance.interceptors.request.use(
-            async (config: any) => {
+            (async (rawConfig: RequestInterceptorConfig) => {
+                const config = rawConfig as RequestInterceptorConfig & {
+                    headers?: Record<string, string>;
+                    baseURL?: string;
+                    url?: string;
+                };
                 // Get current state from Redux store
-                const state: RootState = (store as any).getState();
+                const state: RootState = store.getState();
                 const userState = state.user;
 
                 // Initialize headers
@@ -188,8 +220,8 @@ export class ApiClient {
                 }
 
                 return config;
-            },
-            (error: any) => {
+            }) as unknown as RequestInterceptorFn,
+            (error: unknown) => {
                 return Promise.reject(error);
             },
         );
@@ -200,13 +232,26 @@ export class ApiClient {
      */
     private setupResponseInterceptor(): void {
         this.axiosInstance.interceptors.response.use(
-            (response: any) => {
-                if (response.config?.udaServer !== undefined) {
-                    noteDeprecation(response.headers);
+            (response: ResponseInterceptorResult) => {
+                const reqConfig = (
+                    response as {
+                        config?: { udaServer?: string };
+                        headers?: Record<string, string | undefined>;
+                    }
+                ).config;
+                if (reqConfig?.udaServer !== undefined) {
+                    noteDeprecation(
+                        (
+                            response as {
+                                headers?: Record<string, string | undefined>;
+                            }
+                        ).headers,
+                    );
                 }
                 return response;
             },
-            (error: any) => {
+            (rawError: unknown) => {
+                const error = (rawError ?? { message: '' }) as AxiosErrorLike;
                 const apiError: ApiError = {
                     message: error.message || 'An unknown error occurred',
                     status: error.response?.status,
@@ -268,7 +313,15 @@ export class ApiClient {
                     if (serverBaseUrl !== undefined) {
                         noteDeprecation(error.response.headers);
                         if (problem && isClientUnsupported(problem)) {
-                            recordRefusal(serverBaseUrl, error, problem);
+                            recordRefusal(
+                                serverBaseUrl,
+                                {
+                                    message: error.message,
+                                    code: error.code,
+                                    response: error.response,
+                                },
+                                problem,
+                            );
                         }
                     }
                 }
@@ -332,9 +385,9 @@ export class ApiClient {
      */
     public async get<T = any>(
         url: string,
-        config?: any,
+        config?: AxiosRequestOptions,
     ): Promise<ApiResponse<T>> {
-        const response = await this.axiosInstance.get(url, config);
+        const response = await this.axiosInstance.get<T>(url, config);
         return {
             data: response.data,
             status: response.status,
@@ -347,10 +400,10 @@ export class ApiClient {
      */
     public async post<T = any>(
         url: string,
-        data?: any,
-        config?: any,
+        data?: unknown,
+        config?: AxiosRequestOptions,
     ): Promise<ApiResponse<T>> {
-        const response = await this.axiosInstance.post(url, data, config);
+        const response = await this.axiosInstance.post<T>(url, data, config);
         return {
             data: response.data,
             status: response.status,
@@ -363,10 +416,10 @@ export class ApiClient {
      */
     public async put<T = any>(
         url: string,
-        data?: any,
-        config?: any,
+        data?: unknown,
+        config?: AxiosRequestOptions,
     ): Promise<ApiResponse<T>> {
-        const response = await this.axiosInstance.put(url, data, config);
+        const response = await this.axiosInstance.put<T>(url, data, config);
         return {
             data: response.data,
             status: response.status,
@@ -379,10 +432,10 @@ export class ApiClient {
      */
     public async patch<T = any>(
         url: string,
-        data?: any,
-        config?: any,
+        data?: unknown,
+        config?: AxiosRequestOptions,
     ): Promise<ApiResponse<T>> {
-        const response = await this.axiosInstance.patch(url, data, config);
+        const response = await this.axiosInstance.patch<T>(url, data, config);
         return {
             data: response.data,
             status: response.status,
@@ -395,9 +448,9 @@ export class ApiClient {
      */
     public async delete<T = any>(
         url: string,
-        config?: any,
+        config?: AxiosRequestOptions,
     ): Promise<ApiResponse<T>> {
-        const response = await this.axiosInstance.delete(url, config);
+        const response = await this.axiosInstance.delete<T>(url, config);
         return {
             data: response.data,
             status: response.status,
@@ -408,14 +461,14 @@ export class ApiClient {
     /**
      * Get the underlying Axios instance for advanced usage
      */
-    public getAxiosInstance(): any {
+    public getAxiosInstance(): AxiosClientInstance {
         return this.axiosInstance;
     }
 
     /**
      * Mock method to simulate fetching special nodes
      */
-    public async fetchSpecialNodes(): Promise<any> {
+    public async fetchSpecialNodes(): Promise<typeof specialNodes> {
         // Replace this with an actual API call when the endpoint is available
         console.warn(
             'API Client: Using mock fetchSpecialNodes. Implement real API call.',

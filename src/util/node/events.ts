@@ -6,7 +6,10 @@
  * @param eventType The type of event to listen for (e.g., 'click').
  * @param listener The function to be called when the event is triggered.
  */
-export const on = (eventType: any, listener: any) => {
+export const on = <TEvent extends Event = CustomEvent>(
+    eventType: string,
+    listener: (event: TEvent) => void,
+) => {
     try {
         if (
             typeof document === 'undefined' ||
@@ -14,7 +17,7 @@ export const on = (eventType: any, listener: any) => {
         ) {
             return;
         }
-        document.addEventListener(eventType, listener);
+        document.addEventListener(eventType, listener as EventListener);
     } catch (err) {
         console.error(`Error attaching listener for ${eventType}:`, err);
     }
@@ -25,7 +28,10 @@ export const on = (eventType: any, listener: any) => {
  * @param eventType The type of event to remove the listener for.
  * @param listener The listener function to be removed.
  */
-export const off = (eventType: any, listener: any) => {
+export const off = <TEvent extends Event = CustomEvent>(
+    eventType: string,
+    listener: (event: TEvent) => void,
+) => {
     try {
         if (
             typeof document === 'undefined' ||
@@ -33,7 +39,7 @@ export const off = (eventType: any, listener: any) => {
         ) {
             return;
         }
-        document.removeEventListener(eventType, listener);
+        document.removeEventListener(eventType, listener as EventListener);
     } catch (err) {
         console.error(`Error removing listener for ${eventType}:`, err);
     }
@@ -45,10 +51,13 @@ export const off = (eventType: any, listener: any) => {
  * @param eventType The type of event to listen for.
  * @param listener The function to be called once when the event is triggered.
  */
-export const once = (eventType: any, listener: any) => {
+export const once = <TEvent extends Event = CustomEvent>(
+    eventType: string,
+    listener: (event: TEvent) => void,
+) => {
     try {
         // Define a handler that will be removed after execution.
-        const handleEventOnce = (event: any) => {
+        const handleEventOnce = (event: TEvent) => {
             try {
                 // Call the original listener.
                 if (typeof listener === 'function') {
@@ -76,7 +85,7 @@ export const once = (eventType: any, listener: any) => {
  * @param eventType The name of the custom event to trigger.
  * @param data The data to be passed with the event.
  */
-export const trigger = (eventType: any, data: any) => {
+export const trigger = <T = unknown>(eventType: string, data?: unknown) => {
     try {
         if (
             typeof document === 'undefined' ||
@@ -86,7 +95,10 @@ export const trigger = (eventType: any, data: any) => {
             return;
         }
         // Create a new CustomEvent with the specified type and data.
-        const event = new CustomEvent(eventType, data);
+        const event = new CustomEvent<T>(
+            eventType,
+            data as CustomEventInit<T> | undefined,
+        );
         // Dispatch the event on the document.
         document.dispatchEvent(event);
     } catch (err) {

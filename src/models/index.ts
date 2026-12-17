@@ -6,3 +6,5 @@
 export * from './UDASessionData';
 export * from './AuthData';
 export * from './CSPData';
+export * from './RecordedObjectData';
+export * from './RecordingModels';

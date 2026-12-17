@@ -4,7 +4,6 @@ import { mapSelectedElementAction } from '../mapSelectedElementAction';
 // Mock the dependencies
 import { addToolTip } from '../../notification';
 import { invokeNextNode } from '../invokeNextNode';
-import { translate } from '../../translate';
 
 jest.mock('../../notification', () => ({
     addToolTip: jest.fn(),

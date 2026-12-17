@@ -5,7 +5,6 @@ const mockedSwal = Swal as jest.Mocked<typeof Swal>;
 
 describe('addNotification', () => {
     let shadowHost: HTMLElement;
-    let shadowRoot: ShadowRoot;
 
     beforeEach(() => {
         // Resets the state of all mocks before each test.
@@ -14,7 +13,7 @@ describe('addNotification', () => {
         // Create a mock shadow DOM structure
         shadowHost = document.createElement('div');
         shadowHost.id = 'udan-react-root';
-        shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+        shadowHost.attachShadow({ mode: 'open' });
         document.body.appendChild(shadowHost);
     });
 

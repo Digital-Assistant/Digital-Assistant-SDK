@@ -23,7 +23,7 @@ fs.readFile(
             `./node_modules/domjson/dist/domJSON.js`,
             replaced,
             'utf-8',
-            function (e) {
+            function () {
                 //console.log(e);
             },
         );

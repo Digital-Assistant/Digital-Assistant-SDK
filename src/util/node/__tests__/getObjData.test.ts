@@ -36,4 +36,30 @@ describe('getObjData', () => {
         // The function is designed to work with objects, so this is expected behavior.
         expect(result).toEqual([1, 2, 3]);
     });
+
+    it('should normalize an already-parsed object and initialize meta without mutating input', () => {
+        const input = { node: { nodeName: 'BUTTON' }, extraField: 'future' };
+        const result = getObjData(input);
+        expect(result).toEqual({
+            node: { nodeName: 'BUTTON' },
+            extraField: 'future',
+            meta: {},
+        });
+        expect((input as { meta?: unknown }).meta).toBeUndefined();
+    });
+
+    it('should preserve existing meta and unknown fields on an object input', () => {
+        const input = {
+            node: { nodeName: 'INPUT' },
+            meta: { displayText: 'Email', futureFlag: true },
+        };
+        const result = getObjData(input);
+        expect(result).toEqual(input);
+        expect(result.meta).not.toBe(input.meta);
+    });
+
+    it('should return an empty object for null or undefined inputs', () => {
+        expect(getObjData(null)).toEqual({});
+        expect(getObjData(undefined)).toEqual({});
+    });
 });

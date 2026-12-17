@@ -6,7 +6,6 @@ import {
     setUserData,
     clearUserData,
 } from '../../store/slices/userSlice';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { AppConfig } from '../../config/AppConfig';
 import { CustomConfig } from '../../config/CustomConfig';

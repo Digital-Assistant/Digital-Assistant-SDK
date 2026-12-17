@@ -32,7 +32,9 @@ const isFiniteNumber = (v: unknown): v is number =>
  * @param input - JSON string or object to parse
  * @returns parsed value or `null`
  */
-const safeParseJson = <T = any>(input: unknown): T | null => {
+const safeParseJson = <T = Record<string, unknown>>(
+    input: unknown,
+): T | null => {
     if (input == null) return null;
     // Already parsed object -> return directly
     if (typeof input === 'object') return input as T;
@@ -58,14 +60,18 @@ const safeParseJson = <T = any>(input: unknown): T | null => {
  * @returns object containing `id` and/or `token` fields, or `null`
  */
 const extractAuthData = (
-    userState: any,
+    userState: RootState['user'],
 ): { id?: unknown; token?: unknown } | null => {
     // Attempt to read the stored authData entry
     const raw = userState?.userSessionData?.authData;
     if (!raw) return null;
 
     // Try to normalize the possibly-string value into an object
-    const parsed = safeParseJson<any>(raw);
+    const parsed = safeParseJson<{
+        authData?: { id?: unknown; token?: unknown };
+        id?: unknown;
+        token?: unknown;
+    }>(raw);
     if (!parsed) return null;
 
     // Some stores wrap the actual auth fields inside `.authData`
@@ -104,7 +110,7 @@ const normalizeToString = (value: unknown): string | null => {
 export const getUserId = async (): Promise<string | null> => {
     try {
         // Read state safely from the store (guard against missing store shape)
-        const state: RootState | undefined = (store as any)?.getState?.();
+        const state: RootState | undefined = store?.getState?.();
         if (!state || typeof state !== 'object') {
             console.error('getUserId: invalid store state');
             return null;
@@ -166,7 +172,7 @@ export const getUserId = async (): Promise<string | null> => {
  */
 export const getSessionKey = async (): Promise<string | null> => {
     try {
-        const state: RootState | undefined = (store as any)?.getState?.();
+        const state: RootState | undefined = store?.getState?.();
         if (!state || typeof state !== 'object') {
             console.error('getSessionKey: invalid store state');
             return null;

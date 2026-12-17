@@ -21,7 +21,6 @@ export const fetchDomain = (): string | null => {
         let finalDomain = window.location.host; // Default to the full host.
 
         // If the global configuration enables processing for all domains, parse the top-level domain.
-        // @ts-ignore - UDAGlobalConfig is added at runtime
         if (
             window.UDAGlobalConfig &&
             window.UDAGlobalConfig.enableForAllDomains

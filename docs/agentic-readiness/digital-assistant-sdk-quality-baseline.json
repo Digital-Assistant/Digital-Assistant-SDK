@@ -1,13 +1,13 @@
 {
   "description": "Quality baseline: today's debt counts. A count only goes down and the coverage floor only goes up; raising a count or lowering the floor needs the owner. The guard named in each entry enforces it.",
-  "measured": "2026-11-11",
+  "measured": "2026-12-17",
   "counts": [
     {
       "tool": "eslint",
-      "what": "warnings over src/, test/ and scripts/ (errors: 0)",
-      "count": 679,
+      "what": "warnings over src/, test/ and scripts/ (errors: 0; no-explicit-any: 272, no-var-requires: 12)",
+      "count": 284,
       "command": "npm run lint",
-      "guard": "--max-warnings 679 in the lint script; format:check runs lint"
+      "guard": "--max-warnings 284 in the lint script; format:check runs lint"
     },
     {
       "tool": "prettier",
@@ -40,8 +40,8 @@
   ],
   "coverage_floor": {
     "metric": "lines",
-    "floor": 80,
-    "measured": 80.09,
+    "floor": 85,
+    "measured": 89.7,
     "over": "every source file (src/**/*.ts, no tests or .d.ts)",
     "guard": "coverageThreshold in jest.config.ts; check and CI run test:coverage"
   }

@@ -9,10 +9,13 @@ import { getDirectInnerText } from './getDirectInnerText';
  * @param data The `HTMLElement` or legacy click data object.
  * @returns A truncated, human-friendly label for the node.
  */
-export const getClickedNodeLabel = (data: any): string => {
+export const getClickedNodeLabel = (data: unknown): string => {
     try {
         // Case 1: The input is an HTMLElement.
-        if (data && typeof (data as any).tagName === 'string') {
+        if (
+            data &&
+            typeof (data as { tagName?: unknown }).tagName === 'string'
+        ) {
             const el = data as HTMLElement;
 
             // The order of priority for the label is: aria-label -> aria-labelledby -> title -> direct inner text.
@@ -46,10 +49,14 @@ export const getClickedNodeLabel = (data: any): string => {
 
         // Case 2: The input is a legacy data object with serialized `objectdata`.
         if (data && typeof data === 'object') {
+            const legacyData = data as {
+                objectdata?: string;
+                clickednodename?: unknown;
+            };
             let clickedName = '';
             try {
-                const nodeData = data.objectdata
-                    ? JSON.parse(data.objectdata)
+                const nodeData = legacyData.objectdata
+                    ? JSON.parse(legacyData.objectdata)
                     : {};
                 const displayText = nodeData?.meta?.displayText ?? '';
                 if (
@@ -58,12 +65,12 @@ export const getClickedNodeLabel = (data: any): string => {
                 ) {
                     clickedName = truncate(displayText);
                 }
-            } catch (_) {
+            } catch {
                 /* Ignore JSON parsing issues. */
             }
 
             if (!clickedName) {
-                const name = (data as any).clickednodename ?? '';
+                const name = legacyData.clickednodename ?? '';
                 if (typeof name === 'string') clickedName = truncate(name);
             }
             return clickedName || '';
@@ -82,7 +89,8 @@ export const getClickedNodeLabel = (data: any): string => {
  */
 function truncate(text: string): string {
     try {
-        const max = (CONFIG as any)?.maxStringLength ?? 100;
+        const max =
+            (CONFIG as { maxStringLength?: number })?.maxStringLength ?? 100;
         if (typeof text !== 'string') return '';
         return text.length > max ? text.substring(0, max) + '...' : text;
     } catch (_) {

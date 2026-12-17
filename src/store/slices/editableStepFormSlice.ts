@@ -1,8 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import {
-    loadFromStorage,
-    saveToStorage,
-} from '../../util/storage/storageHelper';
+import type { RecordedObjectData } from '../../models/RecordedObjectData';
+import type { UserClickNode } from '../../models/RecordingModels';
+import { loadFromStorage } from '../../util/storage/storageHelper';
 
 /**
  * TypeScript Interfaces for EditableStepForm State
@@ -12,7 +11,7 @@ export interface FormFields {
     stepEditValue: string;
     tooltip: string;
     slowPlaybackTime: string;
-    customMetadata: Record<string, any>;
+    customMetadata: Record<string, unknown>;
 }
 
 export interface FormErrors {
@@ -29,8 +28,8 @@ export interface UIState {
 
 export interface EditingWorkflowState {
     isEditing: boolean;
-    originalStepData: any | null;
-    draftChanges: any | null;
+    originalStepData: UserClickNode | null;
+    draftChanges: UserClickNode | null;
     validationRequired: boolean;
     validationCompleted: boolean;
     validationInProgress: boolean;
@@ -87,13 +86,6 @@ const loadStateFromStorage = (): EditableStepFormState => {
 };
 
 /**
- * Save state to storage (works in service workers and web)
- */
-const saveStateToStorage = (state: EditableStepFormState) => {
-    saveToStorage('editableStepFormState', state);
-};
-
-/**
  * Initialize state - can be from localStorage or fresh
  */
 const initialState: EditableStepFormState = loadStateFromStorage();
@@ -102,28 +94,20 @@ const initialState: EditableStepFormState = loadStateFromStorage();
  * Payload types for actions
  */
 interface InitializeFormPayload {
-    item: any;
+    item: UserClickNode;
     index: number;
     isUpdateMode: boolean;
     recordingId?: number;
 }
 
-interface UpdateFieldPayload {
-    value: string | number | Record<string, any>;
-}
-
 interface UpdateCustomMetadataPayload {
     key: string;
-    value: any;
-}
-
-interface SetErrorPayload {
-    hasError: boolean;
+    value: unknown;
 }
 
 interface StartStepEditingPayload {
     index: number;
-    stepData: any;
+    stepData: UserClickNode;
     recordingId: number;
 }
 
@@ -144,12 +128,13 @@ export const editableStepFormSlice = createSlice({
             const { item, index, isUpdateMode, recordingId } = action.payload;
 
             // Parse objectdata to get initial values
-            let objectData: any = {};
+            let objectData: RecordedObjectData = {};
             try {
-                objectData =
+                objectData = (
                     typeof item?.objectdata === 'string'
                         ? JSON.parse(item.objectdata)
-                        : item?.objectdata || {};
+                        : item?.objectdata || {}
+                ) as RecordedObjectData;
             } catch (e) {
                 console.error('Error parsing objectdata:', e);
             }
@@ -195,7 +180,6 @@ export const editableStepFormSlice = createSlice({
                 recordingId: recordingId || null,
             };
 
-            saveStateToStorage(newState);
             return newState;
         },
 
@@ -223,13 +207,14 @@ export const editableStepFormSlice = createSlice({
 
             // Also initialize form fields from the data
             // This logic is duplicated from initializeFormForStep but necessary to keep fields in sync
-            let objectData: any = {};
+            let objectData: RecordedObjectData = {};
             try {
-                objectData =
+                objectData = (
                     typeof stepData?.objectdata === 'string'
                         ? JSON.parse(stepData.objectdata)
-                        : stepData?.objectdata || {};
-            } catch (e) {
+                        : stepData?.objectdata || {}
+                ) as RecordedObjectData;
+            } catch {
                 // ignore
             }
 
@@ -241,8 +226,6 @@ export const editableStepFormSlice = createSlice({
             state.formFields.slowPlaybackTime = (
                 objectData?.meta?.slowPlaybackTime || ''
             ).toString();
-
-            saveStateToStorage(state);
         },
 
         /**
@@ -250,13 +233,12 @@ export const editableStepFormSlice = createSlice({
          */
         updateDraftChanges: (
             state: EditableStepFormState,
-            action: PayloadAction<any>,
+            action: PayloadAction<UserClickNode | Record<string, unknown>>,
         ) => {
             state.editingWorkflow.draftChanges = action.payload;
             // Changes to draft imply validation is now required
             state.editingWorkflow.validationRequired = true;
             state.editingWorkflow.validationCompleted = false;
-            saveStateToStorage(state);
         },
 
         /**
@@ -266,10 +248,10 @@ export const editableStepFormSlice = createSlice({
             state: EditableStepFormState,
             action: PayloadAction<number | void>,
         ) => {
+            void action;
             state.editingWorkflow.validationRequired = true;
             state.editingWorkflow.validationInProgress = true;
             state.editingWorkflow.validationCompleted = false;
-            saveStateToStorage(state);
         },
 
         /**
@@ -279,7 +261,6 @@ export const editableStepFormSlice = createSlice({
             state.editingWorkflow.validationCompleted = true;
             state.editingWorkflow.validationInProgress = false;
             state.editingWorkflow.validationRequired = false;
-            saveStateToStorage(state);
         },
 
         /**
@@ -296,16 +277,14 @@ export const editableStepFormSlice = createSlice({
                 validationInProgress: false,
             };
             state.currentEditingIndex = null;
-            saveStateToStorage(state);
         },
 
         /**
          * Reset form to initial state
          */
         resetForm: (state: EditableStepFormState) => {
-            const newState = getInitialState();
-            saveStateToStorage(newState);
-            return newState;
+            void state;
+            return getInitialState();
         },
 
         /**
@@ -323,15 +302,15 @@ export const editableStepFormSlice = createSlice({
 
                 // Also update draft changes if they exist
                 if (state.editingWorkflow.draftChanges) {
-                    let objectData: any = {};
                     try {
                         // If existing objectdata is string, parse it
                         const currentObj =
                             state.editingWorkflow.draftChanges.objectdata;
-                        objectData =
+                        const objectData = (
                             typeof currentObj === 'string'
                                 ? JSON.parse(currentObj)
-                                : currentObj || {};
+                                : currentObj || {}
+                        ) as RecordedObjectData;
 
                         // Update meta display text
                         if (!objectData.meta) objectData.meta = {};
@@ -348,7 +327,6 @@ export const editableStepFormSlice = createSlice({
                     }
                 }
             }
-            saveStateToStorage(state);
         },
 
         /**
@@ -359,7 +337,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<string>,
         ) => {
             state.formFields.tooltip = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -370,7 +347,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<string>,
         ) => {
             state.formFields.slowPlaybackTime = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -382,7 +358,6 @@ export const editableStepFormSlice = createSlice({
         ) => {
             const { key, value } = action.payload;
             state.formFields.customMetadata[key] = value;
-            saveStateToStorage(state);
         },
 
         /**
@@ -393,7 +368,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<string>,
         ) => {
             delete state.formFields.customMetadata[action.payload];
-            saveStateToStorage(state);
         },
 
         /**
@@ -404,7 +378,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.errors.stepProfanityError = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -415,7 +388,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.errors.stepInputError = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -426,7 +398,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.errors.tooltipError = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -437,7 +408,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.errors.slowPlaybackTimeError = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -448,7 +418,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.uiState.disableTooltipSubmitBtn = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -459,7 +428,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.uiState.isMounted = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -470,7 +438,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<Partial<FormErrors>>,
         ) => {
             state.errors = { ...state.errors, ...action.payload };
-            saveStateToStorage(state);
         },
     },
 });
