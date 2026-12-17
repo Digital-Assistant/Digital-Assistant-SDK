@@ -33,8 +33,8 @@ Run from repo root.
 - `npm start` — watch build (`--env build=local --mode=development`)
 - `npm test` — Jest (jsdom)
 - `npm run test:watch` — Jest watch mode
-- `npm run test:coverage` — Jest with coverage (text, lcov, json, html); fails below the coverage floor (80% lines)
-- `npm run lint` — ESLint over `src/`, `test/` and `scripts/` (`.ts`, `.js`, `.mjs`); fails above 679 warnings (`--max-warnings`)
+- `npm run test:coverage` — Jest with coverage (text, lcov, json, html); fails below the coverage floor (85% lines)
+- `npm run lint` — ESLint over `src/`, `test/` and `scripts/` (`.ts`, `.js`, `.mjs`); fails above 284 warnings (`--max-warnings`)
 - `npm run lint:workflows` — actionlint and zizmor (offline) over `.github/`; needs both binaries (versions in `ci.yml` `env`)
 - `npm run format` — Prettier write over the whole tree, minus `.prettierignore` (Markdown and tool-written files)
 - `npm run format:check` — Prettier check (verify only, no writes), then `npm run lint`
@@ -55,14 +55,14 @@ Entry point `src/index.ts` bootstraps everything and exposes the public surface:
 | Directory | Responsibility |
 |---|---|
 | `src/services/` | API layer + business logic: `apiClient` (axios + Keycloak interceptors), `hostAuthToken` (host-provided bearer: `setAuthToken`/`clearAuthToken`/`setAuthTokenRenewer`), `RecordService`, `SearchService`, `StepEditingService`, `AuthManager`, `TranslateService`, `ErrorLoggerService`, `trackingService`, `userService`, `UserVote` |
-| `src/store/` | Redux store + slices (`flow`, `recording`, `editableStepForm`, `editing`, `user`, `validation`, `notification`) + selectors. Single exported `store` instance |
-| `src/util/` | Framework-agnostic helpers. Core DOM-matching engine under `util/node/` (`checkNode`, `searchNodes`, `isClickableNode`, `getClickedInputLabels`, `events`, `getNodeInfo`, …); `util/browser/`, `util/screen/`, `util/storage/` (`StorageUtil`), `util/translate/` (i18n), `util/playback/` (PlaybackService), `util/recording/`, `util/validation/` |
+| `src/store/` | Redux store + slices (`flow`, `recording`, `editableStepForm`, `user`, `validation`, `notification`) + selectors + `middleware/storageMiddleware`. Single exported `store` instance. `editingSlice` is deprecated and not mounted; use `editableStepFormSlice` |
+| `src/util/` | Framework-agnostic helpers. Core DOM-matching engine under `util/node/` (`checkNode`, `searchNodes`, `isClickableNode`, `getClickedInputLabels`, `events`, `getNodeInfo`, …); `util/browser/`, `util/screen/`, `util/storage/` (`StorageUtil`), `util/translate/` (i18n), `util/playback/` (PlaybackService, `playbackStorage`, `matchAction`, one handler per element type in `util/playback/handlers/`), `util/recording/` (incl. `recordingLifecycle`: `startRecording`/`cancelRecording`), `util/user/` (session flow, ends in `sessionCoordinator`), `util/validation/` |
 | `src/config/` | `AppConfig`, `CustomConfig`, `environment.ts` (runtime TEST/PROD resolver for the backend, token, LLM and Keycloak URLs), `constants.ts` (incl. `Environment`, `enableNodeTypeSelection`), `endpoints.ts` |
-| `src/models/` | `AuthData`, `CSPData`, `UDASessionData` |
+| `src/models/` | `AuthData`, `CSPData`, `UDASessionData`, plus tolerant-reader types for Server data: `RecordedObjectData` (parsed `objectdata`) and `RecordingModels` (sequences, steps, statuses, click tracking). Every field is optional and unknown fields pass through |
 | `src/types/` | Global ambient type declarations (`domjson.d.ts`) |
 | `artefacts/` | Untracked scratch space for agents and developers (plans, handoff notes, reports). Gitignored in full — never commit its contents or link to it from tracked files |
 
-Known hotspots (high fan-in — treat changes here as risky): `store/slices/editableStepFormSlice.saveStateToStorage`, `store/slices/flowSlice.saveStateToStorage`, `services/userService.getUserId`, `util/node/events.trigger`, `services/apiClient.ApiClient.post`, `util/translate/translate`, `util/storage` (`StorageUtil`/`get`/`getBrowserAPI`), `util/translate/translation`.
+Known hotspots (high fan-in — treat changes here as risky): `store/middleware/storageMiddleware` (saves every persisted slice after each action; replaced the per-slice `saveStateToStorage` calls), `services/userService.getUserId`, `util/node/events.trigger`, `services/apiClient.ApiClient.post`, `util/translate/translate`, `util/storage` (`StorageUtil`/`get`/`getBrowserAPI`), `util/translate/translation`.
 
 ## 5. Build & Environment Matrix
 
@@ -81,7 +81,7 @@ Known hotspots (high fan-in — treat changes here as risky): `store/slices/edit
 - **Naming**: file names are camelCase (`apiClient.ts`, `trackingService.ts`); a file whose main export is a class or a PascalCase object is PascalCase and named after it (`AuthManager.ts`, `AppConfig.ts`). Redux slices are `<domain>Slice.ts`; a test is `<module>.test.ts` in the `__tests__/` beside it. Classes, interfaces and types are PascalCase with no `I` prefix; functions and variables are camelCase; module constants are UPPER_SNAKE_CASE (`DEFAULT_ENVIRONMENT`). Older exceptions stay as they are: `util/error/error-log.ts`, and PascalCase files that export functions (`RecordService.ts`, `SearchService.ts`, `StepEditingService.ts`, `StepEditingWorkflow.ts`, `UserVote.ts`, `KeycloakStore.ts`); new files follow the rule.
 - **TypeScript**: `strict: true`. Prefer interfaces; `allowJs` is on, so some `.js` exists. Avoid `any` except at deliberate boundaries (DOM/extension interop, e.g. `(window as any)`).
 - **Testing**: unit tests colocated in `src/**/__tests__/*.test.ts` (see Testing Conventions).
-- **Redux**: per-domain slices in `src/store/slices/`, exported barrel `index.ts`, colocated selectors. Async via redux-thunk. Slice state persisted via `saveStateToStorage`/load helpers in `util/storage`.
+- **Redux**: per-domain slices in `src/store/slices/`, exported barrel `index.ts`, colocated selectors. Async via redux-thunk. The `recording`, `editableStepForm`, `flow` and `validation` slices persist through `store/middleware/storageMiddleware`; slices read their start state with the load helpers in `util/storage`.
 - **Services**: `RecordService` and `StepEditingService` export standalone functions (not classes) re-exported from `services/index.ts`; aliased names avoid collisions with Redux action names (e.g. `updateStepNameService`, `updateCustomMetadataService`).
 - **Event handling**: DOM-level event emitter pattern in `util/node/events` — central trigger for node interactions.
 - **i18n**: all UI strings go through `translate` (from `util/translate/translation`), never hardcoded.
@@ -142,7 +142,9 @@ Docs: follow `docs/STYLE_GUIDE.md`; decisions of record are in `docs/adr/` (rule
 - **External mocks**: `__mocks__/sweetalert2.ts` stubs browser alert UI for tests.
 - **Mocking libraries**: use `axios-mock-adapter` for `apiClient`/axios HTTP, `redux-mock-store` for testing thunks and slice flows without a real store.
 - **Pattern**: one `describe` block per unit, focused `it` cases with arrange/act/assert; export-only functions (RecordService, StepEditingService) are tested via their public names — use the aliased exports where they differ from action names.
-- **Coverage**: default off; run `npm run test:coverage` for reports (text/lcov/json/html).
+- **Coverage**: default off; run `npm run test:coverage` for reports (text/lcov/json/html). The floor is 85% lines.
+- **Playback handlers**: each element type has a handler in `src/util/playback/handlers/` with its own test in `handlers/__tests__/`. `matchAction` picks the handler by tag name.
+- **Contract and browser tests**: `npm run test:contract` checks the built bundle against `test/contract/openapi.yaml`, including unknown and omitted optional Server fields. `npm run test:browser` runs the built bundle in Playwright Chromium (needs `npm run build` first). Never skip, delete or weaken an assertion in either suite.
 
 ## 11. CI, Commit Conventions & Release Lifecycle
 
@@ -194,8 +196,8 @@ fix what the hook reports.
 **Quality baseline (no new violations):** today's debt is counted in
 `docs/agentic-readiness/digital-assistant-sdk-quality-baseline.json`. The ESLint config
 downgrades `no-explicit-any`, `no-unused-vars`, `ban-ts-comment`, `ban-types`,
-`no-var-requires`, `no-var` and `prefer-const` to warnings: 679 of them, capped by
-`--max-warnings 679` in `lint`, which `format:check` runs. The coverage floor is 80% line
+`no-var-requires`, `no-var` and `prefer-const` to warnings: 284 of them, capped by
+`--max-warnings 284` in `lint`, which `format:check` runs. The coverage floor is 85% line
 coverage (`coverageThreshold` in `jest.config.ts`), enforced by `test:coverage` in `check` and
 CI. A baseline only goes down and a coverage floor only goes up; raising either needs the
 owner. When you fix warnings or raise coverage, lower the budget or raise the floor in the

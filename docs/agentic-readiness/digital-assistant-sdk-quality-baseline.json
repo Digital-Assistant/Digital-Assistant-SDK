@@ -40,8 +40,8 @@
   ],
   "coverage_floor": {
     "metric": "lines",
-    "floor": 80,
-    "measured": 80.09,
+    "floor": 85,
+    "measured": 89.7,
     "over": "every source file (src/**/*.ts, no tests or .d.ts)",
     "guard": "coverageThreshold in jest.config.ts; check and CI run test:coverage"
   }

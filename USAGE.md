@@ -203,8 +203,14 @@ unsubscribe();
 - **`user`**: User authentication and session data
 - **`recording`**: Recording controls and playback state
 - **`flow`**: Search results and pagination
-- **`editing`**: Step editing and validation state
+- **`editableStepForm`**: Step editing form, draft changes and validation state
 - **`validation`**: Validation workflow state
+- **`notification`**: Notification state
+
+> [!WARNING]
+> `editingSlice`, `editingReducer` and the `EditingStepState` type are deprecated. The store does not mount them,
+> so `getState().editing` does not exist. Use `editableStepFormSlice` and the `editableStepForm` state instead.
+> The old exports stay in the public API for now. Their `@deprecated` tags show in your editor.
 
 ## React Integration
 
@@ -373,8 +379,14 @@ export class RecordingComponent implements OnInit, OnDestroy {
 - `resetFlowState()`
 
 ### Editing Actions
-- `startEditingStep({ recordingId, editingStepId, editingStepData })`
-- `cancelEditingStep()`
+
+> [!WARNING]
+> These actions come from the deprecated `editingSlice`. New code uses the `editableStepFormSlice` actions:
+> `startStepEditing` replaces `startEditingStep`, and `cancelStepEditing` replaces `cancelEditingStep`.
+> `startValidation` and `markValidationCompleted` exist in both slices.
+
+- `startEditingStep({ recordingId, editingStepId, editingStepData })` (deprecated)
+- `cancelEditingStep()` (deprecated)
 - `startValidation()`
 - `markValidationCompleted()`
 - `resetValidationState()`
