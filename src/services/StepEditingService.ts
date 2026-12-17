@@ -46,7 +46,7 @@ export interface SaveStepParams<TStep extends StepRecordInput = UserClickNode> {
     tooltipInfo?: string;
 }
 
-export interface ServiceResult<T = unknown> {
+export interface ServiceResult<T = any> {
     success: boolean;
     data?: T;
     error?: string;

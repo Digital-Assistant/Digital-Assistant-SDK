@@ -44,7 +44,7 @@ export interface ApiError {
     message: string;
     status?: number;
     code?: string;
-    data?: unknown;
+    data?: any;
     /** Set when the error body is Problem Details (RFC 9457). */
     problem?: ProblemDetails;
 }

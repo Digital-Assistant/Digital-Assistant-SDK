@@ -7,14 +7,19 @@
  * @param classList An array of strings, where each string is a class name to look for.
  * @returns `true` if the element has at least one of the specified classes, `false` otherwise.
  */
-export const hasClass = (element: HTMLElement, classList: string[]) => {
+export const hasClass = (
+    element: Element | HTMLElement | Node | null | undefined,
+    classList: string[],
+) => {
     let existsFlag = false;
+    const className = (element as { className?: string } | null | undefined)
+        ?.className;
     // Iterate over the list of class names provided.
     classList?.forEach((cls) => {
         try {
             // Check if the class exists in the element's className string.
             // Using `indexOf` is a simple way to check for the presence of the class.
-            if (element?.className?.indexOf(cls) > -1) {
+            if (className && className.indexOf(cls) > -1) {
                 existsFlag = true;
                 // Note: `return` inside a `forEach` does not exit the outer function,
                 // but it will stop the current iteration. The flag is used to track if a class was found.

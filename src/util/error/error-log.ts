@@ -5,7 +5,8 @@ import { StorageUtil } from '../storage';
 import * as winston from 'winston';
 
 // Destructure Winston's format and transports, keeping it simple to avoid breaking tests.
-const { format, transports: WinstonTransports } = winston as any;
+const { format, transports: WinstonTransports } =
+    winston as unknown as typeof winston;
 
 // Public constant for backward-compatibility; not used for gating anymore.
 // Consumers should rely on Winston levels through the logger.

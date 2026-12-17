@@ -9,7 +9,9 @@ import { getDirectInnerText } from './getDirectInnerText';
  * @param element The input element for which to find labels.
  * @returns The text of the found label, trimmed of whitespace. If multiple labels are found, their text is concatenated.
  */
-export const getLabelsForInputElement = (element: HTMLElement) => {
+export const getLabelsForInputElement = (
+    element: Element | HTMLElement | Node,
+) => {
     let labels: string | string[] = [];
     const id = (element as HTMLInputElement).id;
     const name = (element as HTMLInputElement).name;

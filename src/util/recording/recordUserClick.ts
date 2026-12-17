@@ -178,10 +178,18 @@ const persistRecordedClick = (
  */
 export const recordUserClick = async (
     node: EventTarget | HTMLElement | null | undefined,
-    event: Event | { isTrusted?: boolean },
+    event:
+        | Event
+        | { isTrusted?: boolean }
+        | Record<string, unknown>
+        | null
+        | undefined,
 ) => {
     const htmlNode = node as HTMLElement | null | undefined;
-    const target = shouldRecordClick(htmlNode, event);
+    const target = shouldRecordClick(
+        htmlNode,
+        (event ?? {}) as { isTrusted?: boolean },
+    );
     if (!target) {
         return false;
     }

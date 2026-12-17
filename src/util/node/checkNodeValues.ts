@@ -21,8 +21,9 @@ export const checkNodeValues = (node: any, checkType: string) => {
         if (!node) return false;
 
         // Check against the imported specialNodes configuration
-        const config: any =
-            specialNodes[checkType as keyof typeof specialNodes];
+        const config = specialNodes[checkType as keyof typeof specialNodes] as
+            | Record<string, string[]>
+            | undefined;
         if (config && typeof config === 'object') {
             for (const key in config) {
                 if (
@@ -41,7 +42,7 @@ export const checkNodeValues = (node: any, checkType: string) => {
 
         // Strategy 1: Match against the `value` property for form elements.
         if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-            const v = (node as any).value ?? '';
+            const v = (node as { value?: unknown }).value ?? '';
             if (String(v).trim() === needle) return true;
         }
 

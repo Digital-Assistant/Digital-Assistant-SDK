@@ -11,7 +11,7 @@ import { UDAConsoleLogger } from '../error';
 export const getAbsoluteOffsets = (element: HTMLElement) => {
     const cords = { x: 0, y: 0 };
     try {
-        let currentElement: any = element;
+        let currentElement: HTMLElement | null = element;
 
         // Traverse up the DOM tree through the `offsetParent` chain.
         while (currentElement !== null) {
@@ -24,7 +24,7 @@ export const getAbsoluteOffsets = (element: HTMLElement) => {
             // Subtract any vertical scroll of the parent.
             cords.y -= currentElement.scrollTop;
             // Move up to the next `offsetParent`.
-            currentElement = currentElement.offsetParent;
+            currentElement = currentElement.offsetParent as HTMLElement | null;
         }
     } catch (e) {
         // Log any errors that occur during the calculation.

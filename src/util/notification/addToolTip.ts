@@ -34,8 +34,8 @@ let currentAvailablePositions: string[] = [];
  * @param isNavigating A boolean indicating if a navigation is in progress.
  */
 export const addToolTip = (
-    invokingNode: HTMLElement | ParentNode | null,
-    tooltipNode: HTMLElement | ParentNode | null,
+    invokingNode: HTMLElement | Element | ParentNode | Node | null | undefined,
+    tooltipNode: HTMLElement | Element | ParentNode | Node | null | undefined,
     recordedData: UserClickNode | unknown = null,
     navigationCookieData?: unknown,
     enableClick = false,

@@ -85,10 +85,7 @@ export const once = <TEvent extends Event = CustomEvent>(
  * @param eventType The name of the custom event to trigger.
  * @param data The data to be passed with the event.
  */
-export const trigger = <T = unknown>(
-    eventType: string,
-    data?: CustomEventInit<T> | Record<string, unknown>,
-) => {
+export const trigger = <T = unknown>(eventType: string, data?: unknown) => {
     try {
         if (
             typeof document === 'undefined' ||

@@ -244,7 +244,11 @@ export const editableStepFormSlice = createSlice({
         /**
          * Start validation control
          */
-        startValidation: (state: EditableStepFormState) => {
+        startValidation: (
+            state: EditableStepFormState,
+            action: PayloadAction<number | void>,
+        ) => {
+            void action;
             state.editingWorkflow.validationRequired = true;
             state.editingWorkflow.validationInProgress = true;
             state.editingWorkflow.validationCompleted = false;

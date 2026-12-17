@@ -50,21 +50,23 @@ export interface SavedClickData extends UserClickNode {
 }
 
 export const saveClickData = async (
-    node: HTMLElement | null | undefined,
+    node: Element | HTMLElement | null | undefined,
     text: string,
-    meta: RecordedStepMeta | null | undefined,
+    meta: RecordedStepMeta | Record<string, unknown> | unknown,
 ): Promise<SavedClickData | false> => {
     try {
-        if (!node || !text || !meta) {
+        const htmlNode = node as HTMLElement | null | undefined;
+        const stepMeta = meta as RecordedStepMeta | null | undefined;
+        if (!htmlNode || !text || !stepMeta) {
             throw new Error('Required parameters are missing');
         }
 
         // Process the node to get its JSON representation.
         const objectData: RecordedObjectData =
-            await processNodeForClickData(node);
+            await processNodeForClickData(htmlNode);
 
         // Assign the provided meta object to the processed node data.
-        objectData.meta = meta;
+        objectData.meta = stepMeta;
 
         const serializedNode = (objectData.node ?? {}) as MutableSerializedNode;
         objectData.node = serializedNode;
@@ -76,7 +78,7 @@ export const saveClickData = async (
         delete serializedNode.udaIgnoreClick;
 
         // Handle special nodes by assigning a custom display text if configured.
-        const lowerNodeName = node.nodeName.toLowerCase();
+        const lowerNodeName = htmlNode.nodeName.toLowerCase();
         const customSpecialNames =
             nodeConfig.customNameForSpecialNodes as Record<string, string>;
         if (
@@ -91,12 +93,12 @@ export const saveClickData = async (
 
         // Set additional properties like outerHTML if not already present.
         if (!serializedNode.outerHTML) {
-            serializedNode.outerHTML = node.outerHTML;
+            serializedNode.outerHTML = htmlNode.outerHTML;
         }
 
         // Get absolute offsets and node information for accurate positioning.
-        objectData.offset = getAbsoluteOffsets(node);
-        const nodeInfo = getNodeInfo(node) as unknown as NodeInfoWithScreen;
+        objectData.offset = getAbsoluteOffsets(htmlNode);
+        const nodeInfo = getNodeInfo(htmlNode) as unknown as NodeInfoWithScreen;
         serializedNode.nodeInfo = nodeInfo;
 
         // Check for valid screen size information; if missing, return false to prevent saving incomplete data.
@@ -111,7 +113,7 @@ export const saveClickData = async (
         // If node type detection is enabled, map the clicked element to an HTML form element type.
         const { enableNodeTypeChangeSelection } = CONFIG;
         if (enableNodeTypeChangeSelection) {
-            const systemDetected = mapClickedElementToHtmlFormElement(node);
+            const systemDetected = mapClickedElementToHtmlFormElement(htmlNode);
             objectData.meta.systemDetected = systemDetected;
             // If a specific input element type is detected (not 'others'), set it as the selected element.
             if (systemDetected.inputElement !== 'others') {

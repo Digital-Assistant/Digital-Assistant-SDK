@@ -10,19 +10,31 @@ import { recordUserClick } from './recordUserClick';
  * @param callback An optional function to serve as the event handler. If null, a default click recorder is used.
  */
 export const addEvent = (
-    node: EventTarget,
+    node:
+        | EventTarget
+        | Pick<EventTarget, 'addEventListener'>
+        | null
+        | undefined,
     eventType: string,
-    callback: EventListenerOrEventListenerObject | null = null,
+    callback:
+        | EventListenerOrEventListenerObject
+        | ((...args: never[]) => unknown)
+        | null = null,
 ) => {
+    const target = node as EventTarget;
     if (callback !== null) {
         // If a custom callback is provided, attach it to the node.
-        node.addEventListener(eventType, callback, { once: false });
+        target.addEventListener(
+            eventType,
+            callback as EventListenerOrEventListenerObject,
+            { once: false },
+        );
     } else {
         // If no custom callback, attach a default handler to record user clicks.
-        node.addEventListener(
+        target.addEventListener(
             eventType,
             async function (event: Event) {
-                await recordUserClick(node, event);
+                await recordUserClick(target, event);
             },
             { once: false },
         );

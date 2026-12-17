@@ -1,6 +1,6 @@
 import 'setimmediate';
 import './util/translate/i18n/';
-import type { AppDispatch, RootState } from './store';
+import type { RootState } from './store';
 import { store } from './store';
 import { apiClient } from './services';
 import { TranslateService } from './services/TranslateService';
@@ -78,7 +78,7 @@ export class DigitalAssistantCore {
         return store.getState();
     }
 
-    dispatch(action: Parameters<AppDispatch>[0]): ReturnType<AppDispatch> {
+    dispatch(action: any): any {
         return store.dispatch(action);
     }
 

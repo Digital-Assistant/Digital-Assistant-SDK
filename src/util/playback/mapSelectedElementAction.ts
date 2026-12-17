@@ -19,19 +19,20 @@ import type { UserClickNode } from '../../models/RecordingModels';
  * @returns `true` if an action was performed, `false` otherwise.
  */
 export const mapSelectedElementAction = (
-    node: HTMLElement,
+    node: HTMLElement | Element,
     recordedNode: UserClickNode | unknown,
     navigationCookieData: unknown,
-    recordedNodeData:
+    recordedNodeData: unknown,
+    timeToInvoke: number | string,
+) => {
+    const parsedNodeData = recordedNodeData as
         | RecordedObjectData
         | { meta?: { selectedElement?: { systemTag?: string } | null } | null }
         | null
-        | undefined,
-    timeToInvoke: number,
-) => {
+        | undefined;
     let performedAction = false;
     // Use a switch statement to handle different system tags of the selected element.
-    switch (recordedNodeData?.meta?.selectedElement?.systemTag) {
+    switch (parsedNodeData?.meta?.selectedElement?.systemTag) {
         case 'text':
         case 'date':
         case 'range':

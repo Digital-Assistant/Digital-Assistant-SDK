@@ -52,13 +52,14 @@ const stripFrameworkAttributesFromElement = (
  * @param node The DOM node to be cleaned.
  * @returns A deep clone of the node with framework-specific attributes and properties removed.
  */
-export const removeFrameWorkAttributes = <T extends Node = HTMLElement>(
-    node: T,
-): T => {
+export const removeFrameWorkAttributes = <T = HTMLElement>(node: T): T => {
+    const domNode = node as unknown as Node | null | undefined;
     // Create a deep clone of the node to avoid modifying the original DOM element.
     // If cloneNode is not available, it uses the node itself (less safe).
     const copiedNode = (
-        typeof node?.cloneNode === 'function' ? node.cloneNode(true) : node
+        typeof domNode?.cloneNode === 'function'
+            ? domNode.cloneNode(true)
+            : node
     ) as T;
 
     if (copiedNode && typeof copiedNode === 'object') {
