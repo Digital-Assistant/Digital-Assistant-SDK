@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { store } from '../store';
 import type { RootState } from '../store';
-import { specialNodes, trigger } from '../util';
+import { specialNodes } from '../util/specialNodes';
+import { trigger } from '../util/node/events';
 import {
     assertAuthConfig,
     getRuntimeConfig,

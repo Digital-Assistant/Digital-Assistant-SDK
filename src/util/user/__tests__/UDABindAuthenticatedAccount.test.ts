@@ -2,15 +2,18 @@
  * Unit tests for UDABindAuthenticatedAccount module
  */
 
-import { UDABindAuthenticatedAccount } from '../UDABindAuthenticatedAccount';
+import {
+    UDABindAuthenticatedAccount,
+    bindAuthenticatedAccountWithDeps,
+} from '../UDABindAuthenticatedAccount';
 import { UDABindAccount } from '../UDABindAccount';
 import { ENDPOINT } from '../../../config/endpoints';
 import { UDASessionData } from '../../../models/UDASessionData';
-import { apiClient } from '../../../services';
+import { apiClient } from '../../../services/apiClient';
 
-// Mock dependencies
+// Mock leaf dependencies
 jest.mock('../UDABindAccount');
-jest.mock('../../../services', () => ({
+jest.mock('../../../services/apiClient', () => ({
     apiClient: {
         post: jest.fn(),
     },
@@ -151,6 +154,32 @@ describe('UDABindAuthenticatedAccount', () => {
             authid: 'auth-id-456',
             emailid: 'user@example.com',
             authsource: 'custom-auth-source',
+        });
+    });
+
+    describe('bindAuthenticatedAccountWithDeps (injected dependencies)', () => {
+        it('should use injected post and bindAccount without touching module defaults', async () => {
+            const mockResponse = { id: 'di-user-id' };
+            const post = jest.fn().mockResolvedValue(mockResponse);
+            const bindAccount = jest.fn().mockResolvedValue(undefined);
+
+            await bindAuthenticatedAccountWithDeps(mockSessionData, true, {
+                post,
+                bindAccount,
+            });
+
+            expect(post).toHaveBeenCalledWith(ENDPOINT.CheckUserId, {
+                authid: 'auth-id-456',
+                emailid: 'user@example.com',
+                authsource: 'oauth',
+            });
+            expect(bindAccount).toHaveBeenCalledWith(
+                mockResponse,
+                mockSessionData,
+                true,
+            );
+            expect(apiClient.post).not.toHaveBeenCalled();
+            expect(UDABindAccount).not.toHaveBeenCalled();
         });
     });
 });

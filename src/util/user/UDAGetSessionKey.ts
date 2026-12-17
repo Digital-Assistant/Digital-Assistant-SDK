@@ -1,14 +1,25 @@
 //getting session key from backend server
 import { ENDPOINT } from '../../config/endpoints';
 import { UDASessionData } from '../../models/UDASessionData';
-import { apiClient, ApiClient } from '../../services';
+import { apiClient } from '../../services/apiClient';
 
-export const UDAGetSessionKey = async (UDASessionData: UDASessionData) => {
-    const response = await apiClient.get(ENDPOINT.GetSessionKey);
+export interface GetSessionKeyDeps {
+    get?: (url: string) => Promise<{ data: string | null } | null | undefined>;
+}
+
+export const getSessionKeyWithDeps = async (
+    udaSessionData: UDASessionData,
+    deps: GetSessionKeyDeps = {},
+): Promise<UDASessionData> => {
+    const get = deps.get ?? ((url: string) => apiClient.get(url));
+    const response = await get(ENDPOINT.GetSessionKey);
     if (!response) {
-        return response;
+        return response as unknown as UDASessionData;
     }
 
-    UDASessionData.sessionKey = response.data;
-    return UDASessionData;
+    udaSessionData.sessionKey = response.data;
+    return udaSessionData;
 };
+
+export const UDAGetSessionKey = async (UDASessionData: UDASessionData) =>
+    getSessionKeyWithDeps(UDASessionData);

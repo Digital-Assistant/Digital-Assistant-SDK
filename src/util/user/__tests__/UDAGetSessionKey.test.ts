@@ -2,13 +2,13 @@
  * Unit tests for UDAGetSessionKey module
  */
 
-import { UDAGetSessionKey } from '../UDAGetSessionKey';
-import { apiClient } from '../../../services';
+import { UDAGetSessionKey, getSessionKeyWithDeps } from '../UDAGetSessionKey';
+import { apiClient } from '../../../services/apiClient';
 import { ENDPOINT } from '../../../config/endpoints';
 import { UDASessionData } from '../../../models/UDASessionData';
 
-// Mock the dependencies
-jest.mock('../../../services', () => ({
+// Mock leaf dependency
+jest.mock('../../../services/apiClient', () => ({
     apiClient: {
         get: jest.fn(),
     },
@@ -104,5 +104,15 @@ describe('UDAGetSessionKey', () => {
 
         expect(result.authenticationSource).toBe('custom-source');
         expect(result.authData.email).toBe('test@example.com');
+    });
+
+    it('should support injected get dependency via getSessionKeyWithDeps', async () => {
+        const get = jest.fn().mockResolvedValue({ data: 'di-session-key' });
+
+        const result = await getSessionKeyWithDeps(mockSessionData, { get });
+
+        expect(get).toHaveBeenCalledWith(ENDPOINT.GetSessionKey);
+        expect(result.sessionKey).toBe('di-session-key');
+        expect(apiClient.get).not.toHaveBeenCalled();
     });
 });

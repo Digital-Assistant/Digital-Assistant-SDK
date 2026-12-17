@@ -2,16 +2,18 @@
  * Unit tests for UDABindAccount module
  */
 
-import { UDABindAccount } from '../UDABindAccount';
-import { UDASendSessionData } from '../UDASendSessionData';
-import { ENDPOINT } from '../../../config';
+import { UDABindAccount, bindAccountWithDeps } from '../UDABindAccount';
+import { deliverSessionData } from '../sessionCoordinator';
+import { ENDPOINT } from '../../../config/endpoints';
 import { StorageUtil } from '../../storage';
 import { getUDASessionName } from '../../browser';
 import { UDASessionData } from '../../../models/UDASessionData';
-import { apiClient } from '../../../services';
+import { apiClient } from '../../../services/apiClient';
 
-// Mock dependencies
-jest.mock('../UDASendSessionData');
+// Mock leaf dependencies (no circular mock to UDASendSessionData)
+jest.mock('../sessionCoordinator', () => ({
+    deliverSessionData: jest.fn(),
+}));
 jest.mock('../../storage', () => ({
     StorageUtil: {
         add: jest.fn(),
@@ -20,14 +22,14 @@ jest.mock('../../storage', () => ({
 jest.mock('../../browser', () => ({
     getUDASessionName: jest.fn(() => 'uda-session'),
 }));
-jest.mock('../../../services', () => ({
+jest.mock('../../../services/apiClient', () => ({
     apiClient: {
         post: jest.fn(),
     },
 }));
 
 describe('UDABindAccount', () => {
-    let mockUserAuthData: any;
+    let mockUserAuthData: { id: string };
     let mockUDASessionData: UDASessionData;
 
     beforeEach(() => {
@@ -144,7 +146,7 @@ describe('UDABindAccount', () => {
         });
     });
 
-    it('should store session data and send it when CheckUserSession succeeds', async () => {
+    it('should store session data and deliver it when CheckUserSession succeeds', async () => {
         (apiClient.post as jest.Mock)
             .mockResolvedValueOnce({ data: { token: 'token' } })
             .mockResolvedValueOnce({ data: { success: true } });
@@ -155,7 +157,7 @@ describe('UDABindAccount', () => {
             mockUDASessionData,
             'uda-session',
         );
-        expect(UDASendSessionData).toHaveBeenCalledWith(
+        expect(deliverSessionData).toHaveBeenCalledWith(
             mockUDASessionData,
             'UDAAuthenticatedUserSessionData',
         );
@@ -168,7 +170,7 @@ describe('UDABindAccount', () => {
 
         expect(apiClient.post).toHaveBeenCalledTimes(1);
         expect(StorageUtil.add).not.toHaveBeenCalled();
-        expect(UDASendSessionData).not.toHaveBeenCalled();
+        expect(deliverSessionData).not.toHaveBeenCalled();
     });
 
     it('should not proceed if token request returns null', async () => {
@@ -188,7 +190,7 @@ describe('UDABindAccount', () => {
         await UDABindAccount(mockUserAuthData, mockUDASessionData, false);
 
         expect(StorageUtil.add).not.toHaveBeenCalled();
-        expect(UDASendSessionData).not.toHaveBeenCalled();
+        expect(deliverSessionData).not.toHaveBeenCalled();
     });
 
     it('should use getUDASessionName for storage key', async () => {
@@ -246,5 +248,60 @@ describe('UDABindAccount', () => {
         await expect(
             UDABindAccount(mockUserAuthData, mockUDASessionData, false),
         ).rejects.toThrow('API Error');
+    });
+
+    describe('bindAccountWithDeps (injected dependencies)', () => {
+        it('should invoke injected post, storeSession, getSessionName, and onBound callbacks', async () => {
+            const post = jest
+                .fn()
+                .mockResolvedValueOnce({ data: { token: 'injected-token' } })
+                .mockResolvedValueOnce({ data: { ok: true } });
+            const storeSession = jest.fn().mockResolvedValue(undefined);
+            const getSessionName = jest.fn(() => 'injected-key');
+            const onBound = jest.fn().mockResolvedValue(undefined);
+
+            await bindAccountWithDeps(
+                mockUserAuthData,
+                mockUDASessionData,
+                false,
+                {
+                    post,
+                    storeSession,
+                    getSessionName,
+                    onBound,
+                    getRuntimeConfig: () => ({
+                        realm: 'di-realm',
+                        clientId: 'di-client',
+                    }),
+                    resolveTokenUrl: () => 'https://di-token.example.com',
+                },
+            );
+
+            expect(post).toHaveBeenNthCalledWith(
+                1,
+                'https://di-token.example.com' + ENDPOINT.tokenUrl,
+                {
+                    uid: 'auth-id-789',
+                    email: 'user@example.com',
+                    realm: 'di-realm',
+                    clientId: 'di-client',
+                },
+            );
+            expect(post).toHaveBeenNthCalledWith(2, ENDPOINT.CheckUserSession, {
+                userauthid: 'user-auth-id-123',
+                usersessionid: 'session-key-456',
+            });
+            expect(mockUDASessionData.authData.token).toBe('injected-token');
+            expect(storeSession).toHaveBeenCalledWith(
+                mockUDASessionData,
+                'injected-key',
+            );
+            expect(onBound).toHaveBeenCalledWith(
+                mockUDASessionData,
+                'UDAAuthenticatedUserSessionData',
+            );
+            expect(apiClient.post).not.toHaveBeenCalled();
+            expect(deliverSessionData).not.toHaveBeenCalled();
+        });
     });
 });

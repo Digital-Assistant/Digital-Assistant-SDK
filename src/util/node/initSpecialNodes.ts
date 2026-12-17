@@ -1,5 +1,5 @@
-import { CONFIG } from '../../config';
-import { fetchSpecialNodes } from '../../services';
+import { CONFIG } from '../../config/constants';
+import { fetchSpecialNodes } from '../../services/SearchService';
 import { getAllChildren } from './getAllChildren';
 
 /**
