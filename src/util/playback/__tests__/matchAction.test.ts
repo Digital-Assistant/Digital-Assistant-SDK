@@ -5,12 +5,7 @@ import { matchAction } from '../matchAction';
 import { mapSelectedElementAction } from '../mapSelectedElementAction';
 import { invokeNextNode } from '../invokeNextNode';
 import { readSelectedRecordFromStore } from '../playbackStorage';
-import {
-    checkNodeValues,
-    nodeConfig,
-    simulateHover,
-    simulateMouseLeave,
-} from '../../node';
+import { checkNodeValues, simulateHover, simulateMouseLeave } from '../../node';
 import { translate } from '../../translate';
 import { addToolTip, removeToolTip } from '../../notification';
 import { inArray } from '../../inArray';

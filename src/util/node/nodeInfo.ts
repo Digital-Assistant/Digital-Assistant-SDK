@@ -17,18 +17,19 @@ import { getNodeCoordinates } from './getNodeCoordinates';
 (() => {
     try {
         // If DOMRect exists and is constructible, do nothing.
-        if (typeof (globalThis as any).DOMRect === 'function') {
+        const globalObj = globalThis as { DOMRect?: typeof DOMRect };
+        if (typeof globalObj.DOMRect === 'function') {
             // Attempt to construct to ensure it is usable.
             // Some environments may define DOMRect but not allow construction.
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const _t = new (globalThis as any).DOMRect(0, 0, 0, 0);
+            new globalObj.DOMRect(0, 0, 0, 0);
             return;
         }
-    } catch (_) {
+    } catch {
         // Fall through to polyfill if construction fails.
     }
     // If DOMRect is not defined, create a polyfill.
-    if (typeof (globalThis as any).DOMRect === 'undefined') {
+    const globalObj = globalThis as { DOMRect?: unknown };
+    if (typeof globalObj.DOMRect === 'undefined') {
         class PolyfillDOMRect {
             x: number;
             y: number;
@@ -61,8 +62,7 @@ import { getNodeCoordinates } from './getNodeCoordinates';
                 };
             }
         }
-        // @ts-ignore - Assign the polyfill to the global scope.
-        (globalThis as any).DOMRect = PolyfillDOMRect as any;
+        globalObj.DOMRect = PolyfillDOMRect;
     }
 })();
 
@@ -96,7 +96,7 @@ export const getNodeInfo = (node: HTMLElement) => {
 
     // Get viewport-relative positioning using the native browser API.
     // `getBoundingClientRect()` returns position relative to the current viewport.
-    const rawRect: any =
+    const rawRect =
         typeof node?.getBoundingClientRect === 'function'
             ? node.getBoundingClientRect()
             : {
@@ -112,7 +112,7 @@ export const getNodeInfo = (node: HTMLElement) => {
 
     // Ensure the returned value is an instance of DOMRect when possible, so tests that
     // assert `instanceof DOMRect` pass reliably under jsdom.
-    const nodePosition: any =
+    const nodePosition =
         typeof DOMRect !== 'undefined'
             ? new DOMRect(
                   rawRect.x ?? rawRect.left ?? 0,
@@ -120,7 +120,7 @@ export const getNodeInfo = (node: HTMLElement) => {
                   rawRect.width ?? 0,
                   rawRect.height ?? 0,
               )
-            : rawRect;
+            : (rawRect as DOMRect);
 
     // Calculate page-relative positioning by adding scroll offsets.
     // This gives the absolute position on the entire page, not just the viewport.

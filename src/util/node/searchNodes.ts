@@ -1,3 +1,4 @@
+import type { RecordedObjectData } from '../../models/RecordedObjectData';
 import { compareNodes } from './compareNodes';
 import { getClickedInputLabels } from './getClickedInputLabels';
 import { getObjData } from './getObjData';
@@ -18,11 +19,6 @@ interface MatchScore {
     innerChildNodes: number;
 }
 
-interface RecordedNodePayload {
-    node: { nodeName: string };
-    meta?: { isPersonal?: boolean };
-}
-
 // Cache for domJSON module to avoid repeated dynamic imports
 let domJSONModule: DomJsonModule | null = null;
 
@@ -38,10 +34,10 @@ const loadDomJson = async (): Promise<DomJsonModule> => {
 
 const isCandidateScoreMatch = (
     compareNode: { node: { nodeName: string } },
-    recordedNodeData: RecordedNodePayload,
+    recordedNodeData: RecordedObjectData,
     match: MatchScore,
 ): boolean => {
-    if (compareNode.node.nodeName !== recordedNodeData.node.nodeName) {
+    if (compareNode.node.nodeName !== recordedNodeData.node?.nodeName) {
         return false;
     }
 
@@ -58,7 +54,7 @@ const isCandidateScoreMatch = (
     }
 
     return (
-        recordedNodeData.node.nodeName === 'CKEDITOR' &&
+        recordedNodeData.node?.nodeName === 'CKEDITOR' &&
         match.matched + 1 >= match.count
     );
 };
@@ -78,7 +74,7 @@ const addUniqueNode = (
 const disambiguateMatchedNodes = (
     matchNodes: HTMLElement[],
     recordedNode: { clickednodename?: string },
-    recordedNodeData: RecordedNodePayload,
+    recordedNodeData: RecordedObjectData,
 ): HTMLElement | null => {
     if (matchNodes.length === 0) {
         return null;
@@ -127,7 +123,7 @@ export const searchNodes = async (
     compareElements: any,
 ): Promise<any> => {
     const domJSON = await loadDomJson();
-    const recordedNodeData: RecordedNodePayload = getObjData(
+    const recordedNodeData: RecordedObjectData = getObjData(
         recordedNode?.node?.objectdata,
     );
     const isPersonalNode = Boolean(

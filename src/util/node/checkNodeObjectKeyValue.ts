@@ -12,11 +12,12 @@ import { hasClass } from './hasClass';
  * @returns `true` if the node matches the criteria, `false` otherwise.
  */
 export const checkNodeObjectKeyValue = (
-    node: any,
+    node: HTMLElement,
     key: string,
     objectValues: Array<string>,
     checkType: string,
 ) => {
+    void checkType;
     let exists = false;
     switch (key.toLowerCase()) {
         case 'tags':

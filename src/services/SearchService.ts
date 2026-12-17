@@ -4,7 +4,8 @@ import { specialNodes } from '../util/specialNodes';
 import { processUrlArgs } from '../util/urlProcessing';
 import { getUserId } from './userService';
 import { recordUserClickData } from './trackingService';
-import { resolveLlmUrl } from '../config/environment';
+import { getRuntimeConfig, resolveLlmUrl } from '../config/environment';
+import type { SequenceList } from '../models/RecordingModels';
 
 /**
  * Search request interface
@@ -13,8 +14,9 @@ export interface SearchRequest {
     keyword?: string;
     page: number;
     domain?: string;
-    additionalParams?: any;
+    additionalParams?: Record<string, unknown> | string | null;
     usersessionid?: string;
+    [key: string]: unknown;
 }
 
 /**
@@ -23,8 +25,9 @@ export interface SearchRequest {
 export interface RecordRequest {
     id?: string;
     domain?: string;
-    additionalParams?: any;
+    additionalParams?: Record<string, unknown> | string | null;
     usersessionid?: string;
+    [key: string]: unknown;
 }
 
 let warnedMissingLlmUrl = false;
@@ -47,7 +50,7 @@ const joinUrl = (base: string, path: string): string =>
  */
 export const fetchSearchResults = async (
     request?: SearchRequest,
-): Promise<any> => {
+): Promise<SequenceList[]> => {
     try {
         // Record user click data if keyword is provided
         if (request?.keyword && request.keyword !== '') {
@@ -55,43 +58,34 @@ export const fetchSearchResults = async (
         }
 
         // Set user session ID (matches original implementation)
-        if (!request) {
-            request = { page: 1 };
-        }
-        request.usersessionid = (await getUserId()) || undefined;
+        const normalizedRequest: SearchRequest = request
+            ? { ...request }
+            : { page: 1 };
+        normalizedRequest.usersessionid = (await getUserId()) || undefined;
 
         // Clean up null additionalParams
-        if (request.additionalParams === null) {
-            delete request.additionalParams;
+        if (normalizedRequest.additionalParams === null) {
+            delete normalizedRequest.additionalParams;
         }
 
-        const globalConfig =
-            typeof window !== 'undefined'
-                ? (window as any).UDAGlobalConfig
-                : typeof global !== 'undefined'
-                  ? (global as any).UDAGlobalConfig
-                  : null;
+        const globalConfig = getRuntimeConfig();
 
         // Automatically inject permissions if enabled in global config
-        if (request.additionalParams == null) {
-            if (
-                globalConfig &&
-                globalConfig.enablePermissions &&
-                globalConfig.permissions
-            ) {
-                request.additionalParams = JSON.stringify(
+        if (normalizedRequest.additionalParams == null) {
+            if (globalConfig.enablePermissions && globalConfig.permissions) {
+                normalizedRequest.additionalParams = JSON.stringify(
                     globalConfig.permissions,
                 );
             }
         }
 
         // AI search needs an address; without one, use the standard endpoints
-        const llmUrl = globalConfig?.enableAISearch ? resolveLlmUrl() : '';
-        if (globalConfig?.enableAISearch && !llmUrl) {
+        const llmUrl = globalConfig.enableAISearch ? resolveLlmUrl() : '';
+        if (globalConfig.enableAISearch && !llmUrl) {
             warnMissingLlmUrl();
         }
 
-        const withPermissions = request.additionalParams != null;
+        const withPermissions = normalizedRequest.additionalParams != null;
         let endpoint: string;
         if (llmUrl) {
             endpoint = joinUrl(
@@ -100,7 +94,7 @@ export const fetchSearchResults = async (
                     withPermissions
                         ? ENDPOINT.AISearchWithPermissions
                         : ENDPOINT.AISearch,
-                    request,
+                    normalizedRequest,
                 ),
             );
         } else {
@@ -108,12 +102,12 @@ export const fetchSearchResults = async (
                 withPermissions
                     ? ENDPOINT.SearchWithPermissions
                     : ENDPOINT.Search,
-                request,
+                normalizedRequest,
             );
         }
 
         // Make API request using centralized apiClient
-        const response = await apiClient.get(endpoint);
+        const response = await apiClient.get<SequenceList[]>(endpoint);
 
         if (response.data !== undefined) {
             return response.data;
@@ -133,64 +127,66 @@ export const fetchSearchResults = async (
  * @param request - Record fetch request parameters
  * @returns Promise that resolves to the fetched record
  */
-export const fetchRecord = async (request?: RecordRequest): Promise<any> => {
+export const fetchRecord = async (
+    request?: RecordRequest,
+): Promise<SequenceList> => {
     try {
         if (!request) {
             throw new Error('Request parameter is required');
         }
 
+        const normalizedRequest: RecordRequest = { ...request };
+
         // Clean up null additionalParams
-        if (request.additionalParams === null) {
-            delete request.additionalParams;
-        } else if (request.additionalParams == null) {
+        if (normalizedRequest.additionalParams === null) {
+            delete normalizedRequest.additionalParams;
+        } else if (normalizedRequest.additionalParams == null) {
             // Automatically inject permissions if enabled in global config
-            const globalConfig =
-                typeof window !== 'undefined'
-                    ? (window as any).UDAGlobalConfig
-                    : typeof global !== 'undefined'
-                      ? (global as any).UDAGlobalConfig
-                      : null;
-            if (
-                globalConfig &&
-                globalConfig.enablePermissions &&
-                globalConfig.permissions
-            ) {
-                request.additionalParams = JSON.stringify(
+            const globalConfig = getRuntimeConfig();
+            if (globalConfig.enablePermissions && globalConfig.permissions) {
+                normalizedRequest.additionalParams = JSON.stringify(
                     globalConfig.permissions,
                 );
             }
         }
 
-        if (request.additionalParams != null) {
+        if (normalizedRequest.additionalParams != null) {
             // Set user session ID when additionalParams is present
             const usersessionid = await getUserId();
-            request.usersessionid = usersessionid || undefined;
+            normalizedRequest.usersessionid = usersessionid || undefined;
         }
 
         // Build the URL
         let url = ENDPOINT.fetchRecord;
 
         // Determine which endpoint variant to use
-        if (request.additionalParams != null) {
+        if (normalizedRequest.additionalParams != null) {
             url += '/withPermissions';
         }
 
         // Append id and domain to the URL
-        const recordId = request.id || '';
-        const domain = request.domain || '';
+        const recordId = normalizedRequest.id || '';
+        const domain = normalizedRequest.domain || '';
         url += '/' + recordId + '?domain=' + domain;
 
         // Append additional parameters if present
-        if (request.additionalParams != null && request.usersessionid) {
+        if (
+            normalizedRequest.additionalParams != null &&
+            normalizedRequest.usersessionid
+        ) {
+            const serializedParams =
+                typeof normalizedRequest.additionalParams === 'string'
+                    ? normalizedRequest.additionalParams
+                    : JSON.stringify(normalizedRequest.additionalParams);
             url +=
                 '&additionalParams=' +
-                encodeURIComponent(request.additionalParams) +
+                encodeURIComponent(serializedParams) +
                 '&usersessionid=' +
-                encodeURIComponent(request.usersessionid);
+                encodeURIComponent(normalizedRequest.usersessionid);
         }
 
         // Make API request using centralized apiClient
-        const response = await apiClient.get(url);
+        const response = await apiClient.get<SequenceList>(url);
         return response.data;
     } catch (error) {
         const errorMessage =
@@ -205,11 +201,13 @@ export const fetchRecord = async (request?: RecordRequest): Promise<any> => {
  * @param request - Optional parameters for the special nodes request
  * @returns Promise that resolves to the fetched special nodes
  */
-export const fetchSpecialNodes = async (request?: any): Promise<any> => {
+export const fetchSpecialNodes = async (
+    request?: Record<string, unknown>,
+): Promise<typeof specialNodes> => {
     try {
         // For now, return the static specialNodes configuration
         // In the future, this could make an API call if dynamic special nodes are needed
-        const endpoint = processUrlArgs(ENDPOINT.SpecialNodes, request || {});
+        processUrlArgs(ENDPOINT.SpecialNodes, request || {});
 
         // Currently returning static configuration as per original implementation
         return specialNodes;

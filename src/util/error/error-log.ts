@@ -47,27 +47,11 @@ export type WinstonLevel =
 // Resolve the minimum console log level from configuration or environment variables.
 function resolveConsoleLevel(): WinstonLevel {
     // Get log level from config or environment variables, defaulting to "info".
-    const cfgLvl = (CONFIG as any)?.LOG_LEVEL as WinstonLevel | undefined;
+    const cfgLvl = (CONFIG as { LOG_LEVEL?: WinstonLevel })?.LOG_LEVEL;
     const envLvl =
         (process.env.UDA_LOG_LEVEL as WinstonLevel | undefined) || undefined;
     const level = (cfgLvl || envLvl || 'info') as WinstonLevel;
     return level;
-}
-
-// Map legacy numeric log levels to Winston levels for backward compatibility.
-function mapNumericToLevel(n?: number): WinstonLevel {
-    switch (n) {
-        case 1:
-            return 'info';
-        case 2:
-            return 'warn';
-        case 3:
-            return 'debug';
-        case 4:
-            return 'verbose';
-        default:
-            return 'info';
-    }
 }
 
 // Build a singleton logger to be shared by UDAConsoleLogger and UDAErrorLogger.
@@ -88,7 +72,9 @@ function getLogger(): winston.Logger {
     const consoleLevel = resolveConsoleLevel();
 
     // Define the transports for Winston.
-    const tx: any[] = [new WinstonTransports.Console({ level: consoleLevel })];
+    const tx: winston.transport[] = [
+        new WinstonTransports.Console({ level: consoleLevel }),
+    ];
 
     // Add HTTP transport for error level logs, but not in test environments and only if a host is present.
     const httpOptions = resolveLogTransportOptions(logUrl);
@@ -108,8 +94,15 @@ function getLogger(): winston.Logger {
         format: format.combine(
             format.timestamp(),
             format.printf(
-                ({ level, message, timestamp }: any) =>
-                    `${timestamp} [${level}] ${message}`,
+                ({
+                    level,
+                    message,
+                    timestamp,
+                }: {
+                    level: string;
+                    message: unknown;
+                    timestamp?: unknown;
+                }) => `${timestamp} [${level}] ${message}`,
             ),
         ),
         transports: tx,
@@ -136,7 +129,7 @@ export const UDAConsoleLogger = {
      * Supports both Winston level strings and legacy numeric levels.
      * Numeric mapping: 1→info, 2→warn, 3→debug, 4→verbose (default is info).
      */
-    info: function (mes: any, levelNumber: number = 0) {
+    info: function (mes: unknown, levelNumber: number = 0) {
         try {
             // Get the logger instance.
             const logger = getLogger();
@@ -146,8 +139,13 @@ export const UDAConsoleLogger = {
 
             // Log the message at the selected level.
             // The console transport will only emit if the level is at or above the configured console level.
-            if (levelNumber >= (process.env.UDA_LOG_LEVELNumber || 1)) {
-                (logger as any)[consoleLevel]?.(safeStringify(mes));
+            if (levelNumber >= Number(process.env.UDA_LOG_LEVELNumber || 1)) {
+                (
+                    logger as unknown as Record<
+                        string,
+                        ((msg: string) => void) | undefined
+                    >
+                )[consoleLevel]?.(safeStringify(mes));
             }
         } catch {
             // Logging must never crash callers.
@@ -162,9 +160,10 @@ export const UDAErrorLogger = {
      * subject to the minimum log level. By design, only errors are sent to the server.
      */
     error: async function (
-        message: any,
-        exception: any = { message: 'Error' },
+        message: unknown,
+        _exception: unknown = { message: 'Error' },
     ) {
+        void _exception;
         try {
             // If the message is not a string, stringify it for better logging.
             const errorMessage = safeStringify(message);

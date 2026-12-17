@@ -3,9 +3,7 @@
 
 // Safely initialize global tracking arrays for click objects, but only in browser-like environments.
 if (typeof window !== 'undefined') {
-    // @ts-ignore - Attaches a tracking array to the window object for runtime use.
     window.UDAClickObjects = window.UDAClickObjects || [];
-    // @ts-ignore - Attaches an array for removed click objects to the window object.
     window.UDARemovedClickObjects = window.UDARemovedClickObjects || [];
 }
 
@@ -17,11 +15,22 @@ import * as AddToClickObjectModule from './addToClickObject';
 const WRAPPED_FLAG: symbol = Symbol.for('__udaAddEventListenerWrapped');
 const ORIGINAL_KEY: symbol = Symbol.for('__udaOriginalAddEventListener');
 
+type EventListenerFn = (
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+) => void;
+
+type WrappablePrototype = {
+    addEventListener?: EventListenerFn;
+    [key: symbol]: unknown;
+};
+
 /**
  * Wraps the `addEventListener` method on a given prototype to intercept 'click' events.
  * @param proto The prototype to wrap (e.g., Element.prototype).
  */
-function wrapPrototype(proto: any) {
+function wrapPrototype(proto: WrappablePrototype | null | undefined) {
     try {
         // Do nothing if the prototype is not valid.
         if (!proto) return;
@@ -46,33 +55,31 @@ function wrapPrototype(proto: any) {
                 writable: false,
                 enumerable: false,
             });
-        } catch (_) {
+        } catch {
             // Fallback for environments where Object.defineProperty might fail.
-            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-            // @ts-ignore
             proto[ORIGINAL_KEY] = original;
-            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-            // @ts-ignore
             proto[WRAPPED_FLAG] = true;
         }
 
         // Replace `addEventListener` with a wrapped version.
         proto.addEventListener = function (
-            type: any,
-            listener: any,
-            options: any,
+            this: EventTarget,
+            type: string,
+            listener: EventListenerOrEventListenerObject | null,
+            options?: boolean | AddEventListenerOptions,
         ) {
             // If the event type is 'click', add the element to the click tracking object.
             if (type === 'click') {
                 try {
-                    // @ts-ignore - "this" refers to the EventTarget element.
                     AddToClickObjectModule.AddToClickObjects(this);
                 } catch {
                     // Never block the host app's event listener registration.
                 }
             }
             // Call the original `addEventListener` method.
-            const orig: Function = proto[ORIGINAL_KEY] || original;
+            const orig =
+                (proto[ORIGINAL_KEY] as EventListenerFn | undefined) ||
+                original;
             return orig.call(this, type, listener, options);
         };
     } catch {
@@ -80,28 +87,32 @@ function wrapPrototype(proto: any) {
     }
 }
 
+function getTargetPrototypes(): Array<WrappablePrototype | null> {
+    return [
+        typeof EventTarget !== 'undefined'
+            ? (EventTarget.prototype as unknown as WrappablePrototype)
+            : null,
+        typeof Node !== 'undefined'
+            ? (Node.prototype as unknown as WrappablePrototype)
+            : null,
+        typeof Element !== 'undefined'
+            ? (Element.prototype as unknown as WrappablePrototype)
+            : null,
+        typeof Document !== 'undefined'
+            ? (Document.prototype as unknown as WrappablePrototype)
+            : null,
+        typeof Window !== 'undefined'
+            ? (Window.prototype as unknown as WrappablePrototype)
+            : null,
+    ];
+}
+
 /**
  * Initializes click tracking by wrapping the `addEventListener` method on common DOM prototypes.
  */
 export const initializeClickTracking = () => {
     try {
-        // A list of common prototypes that provide `addEventListener` in browsers and jsdom.
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore
-        const targets: any[] = [
-            typeof EventTarget !== 'undefined' ? EventTarget.prototype : null,
-            // @ts-ignore
-            typeof Node !== 'undefined' ? Node.prototype : null,
-            // @ts-ignore
-            typeof Element !== 'undefined' ? Element.prototype : null,
-            // @ts-ignore
-            typeof Document !== 'undefined' ? Document.prototype : null,
-            // @ts-ignore
-            typeof Window !== 'undefined' ? Window.prototype : null,
-        ];
-
-        // Iterate over the target prototypes and wrap them.
-        for (const proto of targets) {
+        for (const proto of getTargetPrototypes()) {
             wrapPrototype(proto);
         }
     } catch {
@@ -115,30 +126,17 @@ export const initializeClickTracking = () => {
  */
 export const resetClickTracking = () => {
     try {
-        // The list of prototypes to reset.
-        const protos: any[] = [
-            // @ts-ignore
-            typeof EventTarget !== 'undefined' ? EventTarget.prototype : null,
-            // @ts-ignore
-            typeof Node !== 'undefined' ? Node.prototype : null,
-            // @ts-ignore
-            typeof Element !== 'undefined' ? Element.prototype : null,
-            // @ts-ignore
-            typeof Document !== 'undefined' ? Document.prototype : null,
-            // @ts-ignore
-            typeof Window !== 'undefined' ? Window.prototype : null,
-        ];
-        // Iterate over the prototypes and restore the original `addEventListener`.
-        for (const Proto of protos) {
+        for (const Proto of getTargetPrototypes()) {
             if (!Proto) continue;
             // Check if the prototype was wrapped before trying to restore it.
-            if (Proto[WRAPPED_FLAG] && Proto[ORIGINAL_KEY]) {
-                Proto.addEventListener = Proto[ORIGINAL_KEY];
+            const original = Proto[ORIGINAL_KEY] as EventListenerFn | undefined;
+            if (Proto[WRAPPED_FLAG] && original) {
+                Proto.addEventListener = original;
                 try {
                     // Clean up the properties added during wrapping.
                     delete Proto[ORIGINAL_KEY];
                     delete Proto[WRAPPED_FLAG];
-                } catch (_) {
+                } catch {
                     // Ignore errors during cleanup, as they are not critical.
                 }
             }

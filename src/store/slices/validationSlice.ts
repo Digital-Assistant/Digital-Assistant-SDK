@@ -38,7 +38,8 @@ export const validationSlice = createSlice({
         markGlobalValidationCompleted: (state: ValidationState) => {
             state.validationCompleted = true;
         },
-        resetValidationState: () => {
+        resetValidationState: (state: ValidationState) => {
+            void state;
             return {
                 recordingId: null,
                 validationRequired: false,

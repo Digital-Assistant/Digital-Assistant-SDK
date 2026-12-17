@@ -1,17 +1,23 @@
 import { translate } from '../translate/translation';
-import { createPopper } from '@popperjs/core';
+import {
+    createPopper,
+    type Instance as PopperInstance,
+    type Placement,
+} from '@popperjs/core';
 import { trigger, on } from '../node/events';
 import { CONFIG } from '../../config';
 import { getToolTipElement } from '../node/getToolTipElement';
 import { getTooltipPositionClass } from '../node/getTooltipPositionClass';
 import { StorageUtil } from '../storage';
+import type { RecordedObjectData } from '../../models/RecordedObjectData';
+import type { UserClickNode } from '../../models/RecordingModels';
 
 // Global variables to store the current Popper.js instance and related nodes.
-let currentPopperInstance: any = null;
-let currentTooltipNode: any = null;
-let currentTooltipDivElement: any = null;
-let currentToolTipPositionClass: any = null;
-let currentAvailablePositions: any = [];
+let currentPopperInstance: PopperInstance | null = null;
+let currentTooltipNode: HTMLElement | null = null;
+let currentTooltipDivElement: HTMLElement | null = null;
+let currentToolTipPositionClass = '';
+let currentAvailablePositions: string[] = [];
 
 /**
  * Adds a tooltip to a target element, positioned using Popper.js.
@@ -28,10 +34,10 @@ let currentAvailablePositions: any = [];
  * @param isNavigating A boolean indicating if a navigation is in progress.
  */
 export const addToolTip = (
-    invokingNode: any,
-    tooltipNode: any,
-    recordedData: any = null,
-    navigationCookieData: any,
+    invokingNode: HTMLElement | ParentNode | null,
+    tooltipNode: HTMLElement | ParentNode | null,
+    recordedData: UserClickNode | unknown = null,
+    navigationCookieData?: unknown,
     enableClick = false,
     enableFocus = false,
     enableAnimate = false,
@@ -39,18 +45,34 @@ export const addToolTip = (
     showButtons = true,
     isNavigating = false,
 ) => {
+    void navigationCookieData;
+    void enableAnimate;
+    void isNavigating;
+
+    const targetNode = tooltipNode as HTMLElement;
+    const invokeTarget = invokingNode as HTMLElement;
+    const recordedStep = recordedData as UserClickNode | null;
+
     // If there is recorded data, extract the tooltip message from it.
-    if (recordedData !== null) {
-        const recordedNodeData = JSON.parse(recordedData.objectdata);
+    if (
+        recordedStep !== null &&
+        recordedStep !== undefined &&
+        typeof recordedStep.objectdata === 'string'
+    ) {
+        const recordedNodeData = JSON.parse(
+            recordedStep.objectdata,
+        ) as RecordedObjectData;
         if (recordedNodeData?.meta?.tooltipInfo) {
             message = recordedNodeData.meta.tooltipInfo;
-        } else if (recordedNodeData?.meta?.selectedElement === 'highlight') {
+        } else if (
+            (recordedNodeData?.meta?.selectedElement as unknown) === 'highlight'
+        ) {
             message = translate('highLightTextElement');
         }
     }
 
     // Scroll the target element into view.
-    tooltipNode.scrollIntoView({
+    targetNode.scrollIntoView({
         behavior: 'smooth',
         block: 'center',
         inline: 'center',
@@ -75,10 +97,10 @@ export const addToolTip = (
     const {
         finalCssClass: initialCssClass,
         availablePositions: initialAvailablePositions,
-    } = getTooltipPositionClass(tooltipNode, tooltipDivElement);
+    } = getTooltipPositionClass(targetNode, tooltipDivElement);
 
     // Store references to the current tooltip and its related nodes for later updates.
-    currentTooltipNode = tooltipNode;
+    currentTooltipNode = targetNode;
     currentTooltipDivElement = tooltipDivElement;
     currentToolTipPositionClass = initialCssClass;
     currentAvailablePositions = initialAvailablePositions;
@@ -86,7 +108,7 @@ export const addToolTip = (
     // Create a Popper.js instance to manage the tooltip's position.
     // `flip` and `preventOverflow` keep the tooltip on screen even if the
     // availability calculation is affected by late layout changes.
-    currentPopperInstance = createPopper(tooltipNode, tooltipDivElement, {
+    currentPopperInstance = createPopper(targetNode, tooltipDivElement, {
         placement: initialCssClass,
         modifiers: [
             { name: 'offset', options: { offset: [0, 12] } },
@@ -113,7 +135,7 @@ export const addToolTip = (
     });
 
     // Listen for custom events to change the tooltip's position.
-    on('ChangeTooltipPosition', (event: any) => {
+    on<CustomEvent<{ position?: string }>>('ChangeTooltipPosition', (event) => {
         if (currentPopperInstance && event.detail?.position) {
             updateTooltipPosition(event.detail.position);
         }
@@ -121,12 +143,11 @@ export const addToolTip = (
 
     // If buttons are shown, attach event listeners to them.
     if (showButtons) {
-        const shadowRoot: any = (
-            document.getElementById('udan-react-root') as any
-        )?.shadowRoot;
+        const shadowRoot =
+            document.getElementById('udan-react-root')?.shadowRoot;
 
         // Attach an event listener to the 'continue' button.
-        const continueBtn = shadowRoot.getElementById('uda-autoplay-continue');
+        const continueBtn = shadowRoot?.getElementById('uda-autoplay-continue');
         if (continueBtn) {
             continueBtn.addEventListener('click', () => {
                 removeToolTip();
@@ -142,10 +163,10 @@ export const addToolTip = (
             )
                 return;
             if (enableFocus) {
-                invokingNode.focus();
+                invokeTarget.focus();
             }
             if (enableClick) {
-                invokingNode.click();
+                invokeTarget.click();
             }
         }, CONFIG.DEBOUNCE_INTERVAL);
     }
@@ -156,7 +177,12 @@ export const addToolTip = (
  * @param position The new position for the tooltip ('top', 'right', 'bottom', or 'left').
  */
 export const updateTooltipPosition = (position: string) => {
-    if (!currentPopperInstance) return;
+    if (
+        !currentPopperInstance ||
+        !currentTooltipNode ||
+        !currentTooltipDivElement
+    )
+        return;
 
     const { finalCssClass, availablePositions } = getTooltipPositionClass(
         currentTooltipNode,
@@ -169,9 +195,9 @@ export const updateTooltipPosition = (position: string) => {
     currentAvailablePositions = availablePositions;
 
     // Update the 'placement' option of the Popper.js instance.
-    currentPopperInstance.setOptions((options: any) => ({
+    currentPopperInstance.setOptions((options) => ({
         ...options,
-        placement: currentToolTipPositionClass,
+        placement: currentToolTipPositionClass as Placement,
     }));
 
     // Force an update to apply the changes immediately.
@@ -187,10 +213,9 @@ export const removeToolTip = () => {
     currentTooltipNode = null;
     currentTooltipDivElement = null;
 
-    const shadowRoot: any = (document.getElementById('udan-react-root') as any)
-        ?.shadowRoot;
-    const toolTipExists: any = shadowRoot.getElementById('uda-tooltip');
-    if (toolTipExists) {
+    const shadowRoot = document.getElementById('udan-react-root')?.shadowRoot;
+    const toolTipExists = shadowRoot?.getElementById('uda-tooltip');
+    if (shadowRoot && toolTipExists) {
         shadowRoot.removeChild(toolTipExists);
     }
 };

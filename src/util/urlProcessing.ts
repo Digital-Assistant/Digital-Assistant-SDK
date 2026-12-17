@@ -22,7 +22,10 @@
  *   - For redaction, the value is an object (e.g., `{ sensitiveParam: { value: 'secret', redact: true } }`).
  * @returns The processed URL with placeholders substituted, values encoded, and specified parameters redacted.
  */
-export const processUrlArgs = (url: string, request: any = {}): string => {
+export const processUrlArgs = (
+    url: string,
+    request: Record<string, unknown> = {},
+): string => {
     try {
         if (!url || typeof url !== 'string' || !request) {
             return typeof url === 'string' ? url : '';
@@ -38,8 +41,13 @@ export const processUrlArgs = (url: string, request: any = {}): string => {
 
             // Handle cases where the value is an object containing the actual value
             // and potentially redaction metadata.
-            if (typeof value === 'object' && value.value !== undefined) {
-                return encodeURIComponent(String(value.value));
+            if (
+                typeof value === 'object' &&
+                (value as { value?: unknown }).value !== undefined
+            ) {
+                return encodeURIComponent(
+                    String((value as { value?: unknown }).value),
+                );
             }
 
             return encodeURIComponent(String(value));
@@ -65,7 +73,7 @@ export const processUrlArgs = (url: string, request: any = {}): string => {
             if (
                 meta &&
                 typeof meta === 'object' &&
-                (meta as any).redact === true &&
+                (meta as { redact?: unknown }).redact === true &&
                 params.has(key)
             ) {
                 params.set(key, 'REDACTED');
@@ -87,7 +95,7 @@ export const processUrlArgs = (url: string, request: any = {}): string => {
  * @param params An object containing key-value pairs for query parameters.
  * @returns The query string (without a leading '?').
  */
-export const buildQueryParams = (params: Record<string, any>): string => {
+export const buildQueryParams = (params: Record<string, unknown>): string => {
     try {
         if (!params || typeof params !== 'object') {
             return '';
@@ -119,7 +127,7 @@ export const buildQueryParams = (params: Record<string, any>): string => {
 export const buildUrl = (
     baseUrl: string,
     path: string,
-    queryParams?: Record<string, any>,
+    queryParams?: Record<string, unknown>,
 ): string => {
     try {
         let url = typeof baseUrl === 'string' ? baseUrl : '';

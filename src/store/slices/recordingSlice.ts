@@ -1,6 +1,7 @@
 import { createSlice, PayloadAction, createAsyncThunk } from '@reduxjs/toolkit';
 import { StorageUtil } from '../../util/storage';
 import { CONFIG } from '../../config';
+import type { SequenceList, UserClickNode } from '../../models/RecordingModels';
 
 // Define the state interface for recording data
 export interface RecordingState {
@@ -8,8 +9,8 @@ export interface RecordingState {
     isPlaying: string;
     manualPlay: string;
     playDelay: string;
-    recSequenceData: any[];
-    selectedRecordingDetails: any | null;
+    recSequenceData: UserClickNode[];
+    selectedRecordingDetails: SequenceList | null;
     showRecord: boolean;
     showLoader: boolean;
 }
@@ -27,38 +28,39 @@ export const defaultRecordingState: RecordingState = {
 };
 
 // Function to safely coerce an arbitrary object into RecordingState
-const coerceRecordingState = (raw: any): RecordingState => {
+const coerceRecordingState = (raw: unknown): RecordingState => {
     if (!raw || typeof raw !== 'object') return { ...defaultRecordingState };
+    const candidate = raw as Partial<RecordingState>;
     return {
         isRecording:
-            typeof raw.isRecording === 'boolean'
-                ? raw.isRecording
+            typeof candidate.isRecording === 'boolean'
+                ? candidate.isRecording
                 : defaultRecordingState.isRecording,
         isPlaying:
-            typeof raw.isPlaying === 'string'
-                ? raw.isPlaying
+            typeof candidate.isPlaying === 'string'
+                ? candidate.isPlaying
                 : defaultRecordingState.isPlaying,
         manualPlay:
-            typeof raw.manualPlay === 'string'
-                ? raw.manualPlay
+            typeof candidate.manualPlay === 'string'
+                ? candidate.manualPlay
                 : defaultRecordingState.manualPlay,
         playDelay:
-            typeof raw.playDelay === 'string'
-                ? raw.playDelay
+            typeof candidate.playDelay === 'string'
+                ? candidate.playDelay
                 : defaultRecordingState.playDelay,
-        recSequenceData: Array.isArray(raw.recSequenceData)
-            ? raw.recSequenceData
+        recSequenceData: Array.isArray(candidate.recSequenceData)
+            ? candidate.recSequenceData
             : [...defaultRecordingState.recSequenceData],
         selectedRecordingDetails:
-            raw.selectedRecordingDetails ??
+            candidate.selectedRecordingDetails ??
             defaultRecordingState.selectedRecordingDetails,
         showRecord:
-            typeof raw.showRecord === 'boolean'
-                ? raw.showRecord
+            typeof candidate.showRecord === 'boolean'
+                ? candidate.showRecord
                 : defaultRecordingState.showRecord,
         showLoader:
-            typeof raw.showLoader === 'boolean'
-                ? raw.showLoader
+            typeof candidate.showLoader === 'boolean'
+                ? candidate.showLoader
                 : defaultRecordingState.showLoader,
     };
 };
@@ -68,7 +70,7 @@ export const initializeRecordingState = createAsyncThunk(
     'recording/initialize',
     async () => {
         try {
-            const rawState: any = await StorageUtil.get(
+            const rawState: unknown = await StorageUtil.get(
                 CONFIG.RECORDING_SEQUENCE_REDUX,
                 true,
             );
@@ -117,19 +119,19 @@ export const recordingSlice = createSlice({
         },
         setRecSequenceData: (
             state: RecordingState,
-            action: PayloadAction<any[]>,
+            action: PayloadAction<UserClickNode[]>,
         ) => {
             state.recSequenceData = action.payload;
         },
         addRecSequenceData: (
             state: RecordingState,
-            action: PayloadAction<any>,
+            action: PayloadAction<UserClickNode>,
         ) => {
             state.recSequenceData.push(action.payload);
         },
         setSelectedRecordingDetails: (
             state: RecordingState,
-            action: PayloadAction<any | null>,
+            action: PayloadAction<SequenceList | null>,
         ) => {
             state.selectedRecordingDetails = action.payload;
         },

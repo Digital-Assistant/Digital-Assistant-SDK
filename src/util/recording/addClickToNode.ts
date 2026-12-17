@@ -2,7 +2,7 @@ import { addEvent } from './addEvent';
 import { UDAErrorLogger } from '../error/error-log';
 
 interface TrackableNode {
-    classList?: DOMTokenList;
+    classList?: Pick<DOMTokenList, 'contains'>;
     addedClickRecord?: boolean;
     outerHTML?: string;
 }
@@ -25,19 +25,21 @@ const isExcludedOrRecorded = (node: TrackableNode): boolean => {
  * @param node The DOM node to which the click event listener should be added.
  * @returns The node after potentially adding the click event, or `undefined` if the node is excluded.
  */
-export const addClickToNode = (node: any) => {
+export const addClickToNode = <T extends TrackableNode = HTMLElement>(
+    node: T,
+): T | undefined => {
     try {
         if (isExcludedOrRecorded(node)) {
             return;
         }
 
         if (node.classList && node.classList.contains('select2-selection')) {
-            addEvent(node, 'focus');
+            addEvent(node as unknown as EventTarget, 'focus');
             node.addedClickRecord = true;
             return;
         }
 
-        addEvent(node, 'click');
+        addEvent(node as unknown as EventTarget, 'click');
         node.addedClickRecord = true;
         return node;
     } catch (e) {

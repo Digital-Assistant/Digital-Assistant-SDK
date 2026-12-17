@@ -9,11 +9,11 @@ import { getDirectInnerText } from './getDirectInnerText';
  * @param element The input element for which to find labels.
  * @returns The text of the found label, trimmed of whitespace. If multiple labels are found, their text is concatenated.
  */
-export const getLabelsForInputElement = (element: any) => {
-    let labels: any = [],
-        id = element.id,
-        name = element.name,
-        elements: any = [];
+export const getLabelsForInputElement = (element: HTMLElement) => {
+    let labels: string | string[] = [];
+    const id = (element as HTMLInputElement).id;
+    const name = (element as HTMLInputElement).name;
+    let elements: Element | null = null;
 
     // Strategy 1: Find associated <label> elements using the 'for' attribute.
     if (id) {
@@ -26,16 +26,19 @@ export const getLabelsForInputElement = (element: any) => {
 
     if (elements) {
         labels = getDirectInnerText(elements);
-        if (labels) return labels?.trim();
+        if (labels) return labels.trim();
     }
 
     // Strategy 2: Traverse up the DOM to find a parent <label> element.
-    while ((element = element.parentNode)) {
-        if (element?.tagName?.toLowerCase() == 'label') {
+    let current: Node | null = element;
+    while ((current = current.parentNode)) {
+        const parentEl = current as HTMLElement;
+        if (parentEl?.tagName?.toLowerCase() == 'label') {
             // If a parent <label> is found, get its inner text.
-            labels.push(element?.innerText());
+            const text = parentEl.innerText || parentEl.textContent || '';
+            (labels as string[]).push(text);
         }
     }
     // Return the found labels, trimmed.
-    return labels?.trim();
+    return Array.isArray(labels) ? labels.join(' ').trim() : labels.trim();
 };

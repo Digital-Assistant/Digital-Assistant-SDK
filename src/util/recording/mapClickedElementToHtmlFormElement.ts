@@ -1,4 +1,5 @@
 import fetchHtmlFormElements from './fetchHtmlFormElements';
+import type { RecordedElementSelection } from '../../models/RecordedObjectData';
 
 /**
  * Maps a clicked DOM element to a predefined HTML form element type based on its tag name and input type.
@@ -7,40 +8,47 @@ import fetchHtmlFormElements from './fetchHtmlFormElements';
  * @param node The clicked DOM element.
  * @returns An object representing the matched HTML form element, or a default 'others' type if no match is found.
  */
-export const mapClickedElementToHtmlFormElement = (node: any) => {
+export interface FormElementCandidate {
+    nodeName: string;
+    hasAttribute: (name: string) => boolean;
+    getAttribute: (name: string) => string | null;
+}
+
+export const mapClickedElementToHtmlFormElement = (
+    node: FormElementCandidate,
+): RecordedElementSelection => {
     // Fetch the predefined list of HTML form elements.
     const htmlFormElements = fetchHtmlFormElements();
     // Initialize with a default 'others' type.
-    let selectedFormElement: any = {
+    let selectedFormElement: RecordedElementSelection = {
         inputElement: 'others',
         inputType: 'others',
         displayName: 'Other HTML Element',
         systemTag: 'others',
     };
 
+    const lowerTagName = node.nodeName.toLowerCase();
+    const nodeTypeAttr = node.getAttribute('type') ?? '';
+
     // Iterate through each configured HTML form element.
     for (const htmlFormElement of htmlFormElements) {
         // Case 1: The configured `inputElement` is an array (e.g., ["select", "option"]).
         if (
             Array.isArray(htmlFormElement.inputElement) &&
-            htmlFormElement.inputElement.indexOf(node.nodeName.toLowerCase()) !=
-                -1
+            htmlFormElement.inputElement.indexOf(lowerTagName) != -1
         ) {
             // If the configured `inputType` is also an array and the node has a 'type' attribute that matches.
             if (
                 Array.isArray(htmlFormElement.inputType) &&
                 node.hasAttribute('type') &&
-                htmlFormElement.inputType.indexOf(node.getAttribute('type')) !==
-                    -1
+                htmlFormElement.inputType.indexOf(nodeTypeAttr) !== -1
             ) {
                 selectedFormElement = htmlFormElement;
             }
             // If the configured `inputType` is not an array, but the `inputElement` matches.
             else if (
                 !Array.isArray(htmlFormElement.inputType) &&
-                htmlFormElement.inputElement.indexOf(
-                    node.nodeName.toLowerCase(),
-                ) != -1
+                htmlFormElement.inputElement.indexOf(lowerTagName) != -1
             ) {
                 selectedFormElement = htmlFormElement;
             }
@@ -51,15 +59,14 @@ export const mapClickedElementToHtmlFormElement = (node: any) => {
             if (
                 Array.isArray(htmlFormElement.inputType) &&
                 node.hasAttribute('type') &&
-                htmlFormElement.inputType.indexOf(node.getAttribute('type')) !==
-                    -1
+                htmlFormElement.inputType.indexOf(nodeTypeAttr) !== -1
             ) {
                 selectedFormElement = htmlFormElement;
             }
             // If the configured `inputType` is a single value and the node's 'type' attribute matches.
             else if (
                 !Array.isArray(htmlFormElement.inputType) &&
-                htmlFormElement.inputElement === node.nodeName.toLowerCase() &&
+                htmlFormElement.inputElement === lowerTagName &&
                 node.hasAttribute('type') &&
                 node.getAttribute('type') === htmlFormElement.inputType
             ) {
@@ -67,7 +74,7 @@ export const mapClickedElementToHtmlFormElement = (node: any) => {
             }
         }
         // Case 3: The configured `inputElement` is a single string and matches the node's tag name.
-        else if (htmlFormElement.inputElement === node.nodeName.toLowerCase()) {
+        else if (htmlFormElement.inputElement === lowerTagName) {
             selectedFormElement = htmlFormElement;
         }
     }

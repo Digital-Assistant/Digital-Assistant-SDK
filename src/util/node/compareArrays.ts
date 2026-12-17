@@ -11,7 +11,7 @@
  * @param array2 The second array to compare.
  * @returns `true` if the arrays are deeply equal, `false` otherwise.
  */
-export const compareArrays = (array1: any, array2: any): boolean => {
+export const compareArrays = (array1: unknown, array2: unknown): boolean => {
     // Ensure both inputs are arrays.
     if (!Array.isArray(array1) || !Array.isArray(array2)) return false;
     // If the lengths are different, they can't be equal.
@@ -30,7 +30,7 @@ export const compareArrays = (array1: any, array2: any): boolean => {
  * @param o The value to check.
  * @returns `true` if the value is an object, `false` otherwise.
  */
-function isObject(o: any): o is Record<string, any> {
+function isObject(o: unknown): o is Record<string, unknown> {
     return o !== null && typeof o === 'object';
 }
 
@@ -43,7 +43,7 @@ function isObject(o: any): o is Record<string, any> {
  * @param b The second value to compare.
  * @returns `true` if the values are deeply equal, `false` otherwise.
  */
-function deepEqual(a: any, b: any): boolean {
+function deepEqual(a: unknown, b: unknown): boolean {
     // Strict equality handles primitives and reference equality for objects.
     // It also treats +0 and -0 as equal.
     if (a === b) {

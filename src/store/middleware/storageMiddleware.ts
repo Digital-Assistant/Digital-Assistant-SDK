@@ -29,7 +29,7 @@ const saveSliceStateToStorage = (storageKey: string, sliceState: unknown) => {
     }
 };
 
-const storageMiddleware: Middleware<{}, RootState> =
+const storageMiddleware: Middleware<object, RootState> =
     (storeAPI) => (next) => (action) => {
         const result = next(action); // Let the action go through to the reducers first
 

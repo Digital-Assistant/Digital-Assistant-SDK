@@ -116,9 +116,9 @@ describe('Tolerant reader', () => {
         store.dispatch(setSearchResults([result]));
         expect(getRecordingName(result)).toBe('Create order');
         expect(getRowObject(result).sequenceName).toBe('Create order');
-        expect(getObjData(result.userclicknodesSet[0].objectdata).meta).toEqual(
-            expect.objectContaining(EXTRA),
-        );
+        expect(
+            getObjData(result.userclicknodesSet?.[0]?.objectdata).meta,
+        ).toEqual(expect.objectContaining(EXTRA));
 
         store.dispatch(setSelectedRecordingDetails(result));
         StorageUtil.setToStore(result, CONFIG.SELECTED_RECORDING, false);

@@ -9,14 +9,10 @@ import {
     trigger,
     getObjData,
     getAbsoluteOffsets,
-    processDistanceOfNodes,
     searchNodes,
-    nodeConfig,
 } from '../../node';
 import { delay } from '../delay';
 import { matchAction } from '../matchAction';
-import { UDAConsoleLogger } from '../../error';
-import { translate } from '../../translate';
 
 jest.mock('../../storage', () => ({
     StorageUtil: {

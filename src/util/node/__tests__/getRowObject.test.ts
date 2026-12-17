@@ -2,12 +2,11 @@ import { getRowObject } from '../getRowObject';
 import * as GetClickedNodeLabelModule from '../getClickedNodeLabel';
 
 describe('getRowObject', () => {
-    let getClickedNodeLabelSpy: jest.SpyInstance;
-
     beforeEach(() => {
-        getClickedNodeLabelSpy = jest
-            .spyOn(GetClickedNodeLabelModule, 'getClickedNodeLabel')
-            .mockImplementation((row: any) => row.clickednodename);
+        jest.spyOn(
+            GetClickedNodeLabelModule,
+            'getClickedNodeLabel',
+        ).mockImplementation((row: any) => row.clickednodename);
     });
 
     afterEach(() => {

@@ -4,8 +4,22 @@ import { getSessionKey, getUserId } from './userService';
 import { processUrlArgs } from '../util/urlProcessing';
 import { StorageUtil } from '../util/storage';
 import { CONFIG } from '../config/constants';
-import { addBodyEvents } from '../util/recording/addBodyEvents';
+import {
+    startRecording,
+    cancelRecording,
+} from '../util/recording/recordingLifecycle';
 import { fetchDomain } from '../util/fetchDomain';
+import type {
+    ClickTrackRequest,
+    FetchStatusesRequest,
+    FinalSaveSequenceResult,
+    ProfanityCheckResponse,
+    SequenceList,
+    SequencePayloadInput,
+    StatusRecord,
+    StepRecordInput,
+    UserClickNode,
+} from '../models/RecordingModels';
 
 /**
  * Core RecordService
@@ -14,7 +28,9 @@ import { fetchDomain } from '../util/fetchDomain';
  * only network/parameter shaping logic and must not access window/document or DOM.
  */
 
-export const recordClicks = async (request: any = {}): Promise<any> => {
+export const recordClicks = async <T extends StepRecordInput = UserClickNode>(
+    request: T = {} as T,
+): Promise<UserClickNode> => {
     const sessionId = await getSessionKey();
     const usersessionid = await getUserId();
     const payload = {
@@ -22,11 +38,18 @@ export const recordClicks = async (request: any = {}): Promise<any> => {
         sessionid: sessionId || request.sessionid,
         usersessionid: usersessionid || request.usersessionid,
     };
-    const response = await apiClient.post(ENDPOINT.Record, payload);
+    const response = await apiClient.post<UserClickNode>(
+        ENDPOINT.Record,
+        payload,
+    );
     return response.data;
 };
 
-export const updateRecordClicks = async (request: any = {}): Promise<any> => {
+export const updateRecordClicks = async <
+    T extends StepRecordInput = UserClickNode,
+>(
+    request: T = {} as T,
+): Promise<UserClickNode> => {
     const sessionId = await getSessionKey();
     const usersessionid = await getUserId();
     const payload = {
@@ -34,16 +57,21 @@ export const updateRecordClicks = async (request: any = {}): Promise<any> => {
         sessionid: sessionId || request.sessionid,
         usersessionid: usersessionid || request.usersessionid,
     };
-    const response = await apiClient.post(ENDPOINT.UpdateRecord, payload);
+    const response = await apiClient.post<UserClickNode>(
+        ENDPOINT.UpdateRecord,
+        payload,
+    );
     return response.data;
 };
 
 /**
  * Re-index a sequence by id.
  */
-export const updateSequnceIndex = async (id: number): Promise<any> => {
+export const updateSequnceIndex = async (
+    id: number,
+): Promise<Record<string, unknown>> => {
     const url = ENDPOINT.updateSequenceIndex + String(id);
-    const response = await apiClient.post(url);
+    const response = await apiClient.post<Record<string, unknown>>(url);
     return response.data;
 };
 
@@ -51,13 +79,20 @@ export const updateSequnceIndex = async (id: number): Promise<any> => {
  * Record a sequence of user interactions.
  * Adds usersessionid automatically from the current user where available.
  */
-export const recordSequence = async (request: any): Promise<any> => {
+export const recordSequence = async <
+    T extends SequencePayloadInput = SequenceList,
+>(
+    request: T,
+): Promise<SequenceList> => {
     if (!request) throw new Error('Request object is required');
     const usersessionid = await getUserId();
     if (!usersessionid)
         throw new Error('User session ID could not be retrieved');
     const payload = { ...request, usersessionid };
-    const response = await apiClient.post(ENDPOINT.RecordSequence, payload);
+    const response = await apiClient.post<SequenceList>(
+        ENDPOINT.RecordSequence,
+        payload,
+    );
     return response.data;
 };
 
@@ -65,33 +100,46 @@ export const recordSequence = async (request: any): Promise<any> => {
  * Record a user click event (framework-agnostic).
  * Note: callers should provide clickedname in the request when needed.
  */
-export const userClick = async (request: any): Promise<any> => {
+export const userClick = async (
+    request: ClickTrackRequest,
+): Promise<unknown> => {
     if (!request) throw new Error('Request object is required');
     const usersessionid = await getUserId();
     const payload = { ...request, usersessionid };
-    const response = await apiClient.put(ENDPOINT.UserClick, payload);
+    const response = await apiClient.put<unknown>(ENDPOINT.UserClick, payload);
     return response.data;
 };
 
 /**
  * Delete a recording sequence.
  */
-export const deleteRecording = async (request: any): Promise<any> => {
+export const deleteRecording = async <
+    T extends SequencePayloadInput = SequenceList,
+>(
+    request: T,
+): Promise<SequenceList> => {
     if (!request) throw new Error('Request object is required');
     const usersessionid = await getUserId();
     const payload = { ...request, usersessionid };
-    const response = await apiClient.post(ENDPOINT.DeleteSequence, payload);
+    const response = await apiClient.post<SequenceList>(
+        ENDPOINT.DeleteSequence,
+        payload,
+    );
     return response.data;
 };
 
 /**
  * Update an existing recording sequence.
  */
-export const updateRecording = async (request: any): Promise<any> => {
+export const updateRecording = async <
+    T extends SequencePayloadInput = SequenceList,
+>(
+    request: T,
+): Promise<SequenceList> => {
     if (!request) throw new Error('Request object is required');
     const usersessionid = await getUserId();
     const payload = { ...request, usersessionid };
-    const response = await apiClient.post(
+    const response = await apiClient.post<SequenceList>(
         ENDPOINT.updateRecordSequence,
         payload,
     );
@@ -101,22 +149,23 @@ export const updateRecording = async (request: any): Promise<any> => {
 /**
  * Fetch status options (category-based).
  */
-const statusesCache: Record<string, Promise<any> | undefined> = {};
+const statusesCache: Record<string, Promise<StatusRecord[]> | undefined> = {};
 
 export const fetchStatuses = async (
-    request: { category: string } = { category: 'sequenceList' },
-): Promise<any> => {
+    request: FetchStatusesRequest = { category: 'sequenceList' },
+): Promise<StatusRecord[]> => {
     if (!request?.category) throw new Error('Category is required');
     const category = request.category;
 
-    if (statusesCache[category]) {
-        return statusesCache[category];
+    const cachedStatuses = statusesCache[category];
+    if (cachedStatuses) {
+        return cachedStatuses;
     }
 
     const fetchPromise = (async () => {
         try {
             const url = processUrlArgs(ENDPOINT.statuses, { category });
-            const response = await apiClient.get(url);
+            const response = await apiClient.get<StatusRecord[]>(url);
             return response.data;
         } catch (error) {
             delete statusesCache[category];
@@ -133,7 +182,9 @@ export const fetchStatuses = async (
  * Consumers must provide any required headers at gateway; here we only POST the body.
  * If profanity key gating is required, it should be handled by the backend or caller.
  */
-export const profanityCheck = async (request: any): Promise<any> => {
+export const profanityCheck = async (
+    request: string | Record<string, unknown>,
+): Promise<ProfanityCheckResponse> => {
     if (!request) throw new Error('Request object is required');
 
     const headers: Record<string, string> = {
@@ -145,9 +196,13 @@ export const profanityCheck = async (request: any): Promise<any> => {
         headers['Ocp-Apim-Subscription-Key'] = CONFIG.profanity.config.key1;
     }
 
-    const response = await apiClient.post(ENDPOINT.ProfanityCheck, request, {
-        headers: headers,
-    });
+    const response = await apiClient.post<ProfanityCheckResponse>(
+        ENDPOINT.ProfanityCheck,
+        request,
+        {
+            headers: headers,
+        },
+    );
     return response.data;
 };
 
@@ -155,18 +210,22 @@ export const profanityCheck = async (request: any): Promise<any> => {
  * Prepare record sequence payload by pulling recorded nodes from storage.
  * Accepts optional overrides via request: { domain?, userclicknodesSet? }
  */
-export const prepareRecordSequencePayload = async (
-    request: any,
-): Promise<any> => {
+export const prepareRecordSequencePayload = async <
+    T extends SequencePayloadInput = SequenceList,
+>(
+    request: T,
+): Promise<T & SequenceList> => {
     if (!request) throw new Error('Request object is required');
 
     // Prefer provided userclicknodesSet, else read from storage
     const userclicknodesSet =
         request.userclicknodesSet ??
-        (await StorageUtil.get(CONFIG.RECORDING_SEQUENCE)) ??
+        ((await StorageUtil.get(CONFIG.RECORDING_SEQUENCE)) as
+            | StepRecordInput[]
+            | null) ??
         [];
     const ids: string[] = (userclicknodesSet || [])
-        .map((item: any) => String(item.id))
+        .map((item) => String(item.id))
         .filter(Boolean);
 
     // Determine domain: prefer explicit request.domain, else fetchDomain() result
@@ -181,8 +240,8 @@ export const prepareRecordSequencePayload = async (
         isIgnored: 0,
         isValid: 1,
         userclicknodelist: ids.join(','),
-        userclicknodesSet,
-    };
+        userclicknodesSet: userclicknodesSet as UserClickNode[],
+    } as T & SequenceList;
 };
 
 /**
@@ -191,7 +250,11 @@ export const prepareRecordSequencePayload = async (
  * @returns A promise that resolves when the sequence of user interactions has been posted.
  * @throws Error - If no request object is provided.
  */
-export const postRecordSequenceData = async (request: any): Promise<any> => {
+export const postRecordSequenceData = async <
+    T extends SequencePayloadInput = SequenceList,
+>(
+    request: T,
+): Promise<SequenceList> => {
     if (!request) throw new Error('Request object is required');
     const payload = await prepareRecordSequencePayload(request);
     return recordSequence(payload);
@@ -203,7 +266,11 @@ export const postRecordSequenceData = async (request: any): Promise<any> => {
  * @returns A promise that resolves when the sequence of user interactions has been updated.
  * @throws Error - If no request object is provided.
  */
-export const updateRecordSequenceData = async (request: any): Promise<any> => {
+export const updateRecordSequenceData = async <
+    T extends SequencePayloadInput = SequenceList,
+>(
+    request: T,
+): Promise<SequenceList> => {
     if (!request) throw new Error('Request object is required');
     const payload = await prepareRecordSequencePayload(request);
     // UI previously called recordSequence for updates as well
@@ -239,11 +306,13 @@ export type RecordService = {
  * @param onProgress - Optional callback for progress updates (percent: 0-100)
  * @returns Object containing the sequence response and updated recordData
  */
-export const finalSaveSequence = async (
-    request: any,
-    recordData: any[],
+export const finalSaveSequence = async <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    request: SequenceList,
+    recordData: TStep[],
     onProgress?: (percent: number) => void,
-): Promise<{ response: any; updatedRecordData: any[] }> => {
+): Promise<FinalSaveSequenceResult<TStep>> => {
     if (!request) throw new Error('Request object is required');
     const totalSteps = recordData.length + 1; // +1 for the final sequence record
     let savedSteps = 0;
@@ -267,7 +336,7 @@ export const finalSaveSequence = async (
         try {
             const resp = await recordClicks(clickData);
             if (resp?.id) {
-                updatedRecordData[i] = resp;
+                updatedRecordData[i] = resp as unknown as TStep;
                 savedSteps++;
                 updateProgress();
             } else {
@@ -300,66 +369,4 @@ export const finalSaveSequence = async (
     }
 };
 
-// ─── Recording Lifecycle ────────────────────────────────────────────────────
-
-/**
- * Activates recording mode.
- *
- * - Sets the global `window.isRecording` and `CONFIG.isRecording` flags so
- *   every SDK utility that checks recording state behaves correctly.
- * - Persists the flag to SessionStorage via StorageUtil so it survives
- *   panel re-renders.
- * - Calls `addBodyEvents()` to attach click listeners to all DOM elements,
- *   which is what causes user interactions to be captured.
- */
-export const startRecording = async (): Promise<void> => {
-    // Respect the enableRecording flag — if disabled, recording must not activate
-    const globalConfig =
-        typeof window !== 'undefined'
-            ? (window as any).UDAGlobalConfig
-            : typeof global !== 'undefined'
-              ? (global as any).UDAGlobalConfig
-              : null;
-
-    if (globalConfig && globalConfig.enableRecording === false) {
-        return;
-    }
-
-    // Set global flags (checked by SDK utilities)
-    if (typeof window !== 'undefined') {
-        (window as any).isRecording = true;
-        if (window.udanSelectedNodes === undefined) {
-            (window as any).udanSelectedNodes = [];
-        }
-    }
-    CONFIG.isRecording = true;
-
-    // Persist to storage so state survives re-renders
-    StorageUtil.setToStore(true, CONFIG.RECORDING_SWITCH_KEY, true);
-
-    // Attach click listeners to all DOM elements
-    await addBodyEvents();
-};
-
-/**
- * Cancels / stops recording mode.
- *
- * - Clears global flags.
- * - Removes recorded nodes from storage.
- * - Clears the selected nodes list.
- */
-export const cancelRecording = (): void => {
-    // Clear global flags
-    if (typeof window !== 'undefined') {
-        (window as any).isRecording = false;
-        if ((window as any).udanSelectedNodes) {
-            (window as any).udanSelectedNodes = [];
-        }
-    }
-    CONFIG.isRecording = false;
-
-    // Clear storage
-    StorageUtil.setToStore(false, CONFIG.RECORDING_SWITCH_KEY, true);
-    StorageUtil.setToStore([], CONFIG.RECORDING_SEQUENCE, false);
-    StorageUtil.setToStore('off', CONFIG.RECORDING_MANUAL_PLAY, true);
-};
+export { startRecording, cancelRecording };

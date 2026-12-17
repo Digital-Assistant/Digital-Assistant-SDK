@@ -1,4 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import type { RecordedObjectData } from '../../models/RecordedObjectData';
+import type { UserClickNode } from '../../models/RecordingModels';
 import { loadFromStorage } from '../../util/storage/storageHelper';
 
 /**
@@ -9,7 +11,7 @@ export interface FormFields {
     stepEditValue: string;
     tooltip: string;
     slowPlaybackTime: string;
-    customMetadata: Record<string, any>;
+    customMetadata: Record<string, unknown>;
 }
 
 export interface FormErrors {
@@ -26,8 +28,8 @@ export interface UIState {
 
 export interface EditingWorkflowState {
     isEditing: boolean;
-    originalStepData: any | null;
-    draftChanges: any | null;
+    originalStepData: UserClickNode | null;
+    draftChanges: UserClickNode | null;
     validationRequired: boolean;
     validationCompleted: boolean;
     validationInProgress: boolean;
@@ -92,28 +94,20 @@ const initialState: EditableStepFormState = loadStateFromStorage();
  * Payload types for actions
  */
 interface InitializeFormPayload {
-    item: any;
+    item: UserClickNode;
     index: number;
     isUpdateMode: boolean;
     recordingId?: number;
 }
 
-interface UpdateFieldPayload {
-    value: string | number | Record<string, any>;
-}
-
 interface UpdateCustomMetadataPayload {
     key: string;
-    value: any;
-}
-
-interface SetErrorPayload {
-    hasError: boolean;
+    value: unknown;
 }
 
 interface StartStepEditingPayload {
     index: number;
-    stepData: any;
+    stepData: UserClickNode;
     recordingId: number;
 }
 
@@ -134,12 +128,13 @@ export const editableStepFormSlice = createSlice({
             const { item, index, isUpdateMode, recordingId } = action.payload;
 
             // Parse objectdata to get initial values
-            let objectData: any = {};
+            let objectData: RecordedObjectData = {};
             try {
-                objectData =
+                objectData = (
                     typeof item?.objectdata === 'string'
                         ? JSON.parse(item.objectdata)
-                        : item?.objectdata || {};
+                        : item?.objectdata || {}
+                ) as RecordedObjectData;
             } catch (e) {
                 console.error('Error parsing objectdata:', e);
             }
@@ -212,13 +207,14 @@ export const editableStepFormSlice = createSlice({
 
             // Also initialize form fields from the data
             // This logic is duplicated from initializeFormForStep but necessary to keep fields in sync
-            let objectData: any = {};
+            let objectData: RecordedObjectData = {};
             try {
-                objectData =
+                objectData = (
                     typeof stepData?.objectdata === 'string'
                         ? JSON.parse(stepData.objectdata)
-                        : stepData?.objectdata || {};
-            } catch (e) {
+                        : stepData?.objectdata || {}
+                ) as RecordedObjectData;
+            } catch {
                 // ignore
             }
 
@@ -237,7 +233,7 @@ export const editableStepFormSlice = createSlice({
          */
         updateDraftChanges: (
             state: EditableStepFormState,
-            action: PayloadAction<any>,
+            action: PayloadAction<UserClickNode | Record<string, unknown>>,
         ) => {
             state.editingWorkflow.draftChanges = action.payload;
             // Changes to draft imply validation is now required
@@ -248,10 +244,7 @@ export const editableStepFormSlice = createSlice({
         /**
          * Start validation control
          */
-        startValidation: (
-            state: EditableStepFormState,
-            action: PayloadAction<number | void>,
-        ) => {
+        startValidation: (state: EditableStepFormState) => {
             state.editingWorkflow.validationRequired = true;
             state.editingWorkflow.validationInProgress = true;
             state.editingWorkflow.validationCompleted = false;
@@ -285,7 +278,8 @@ export const editableStepFormSlice = createSlice({
         /**
          * Reset form to initial state
          */
-        resetForm: () => {
+        resetForm: (state: EditableStepFormState) => {
+            void state;
             return getInitialState();
         },
 
@@ -304,15 +298,15 @@ export const editableStepFormSlice = createSlice({
 
                 // Also update draft changes if they exist
                 if (state.editingWorkflow.draftChanges) {
-                    let objectData: any = {};
                     try {
                         // If existing objectdata is string, parse it
                         const currentObj =
                             state.editingWorkflow.draftChanges.objectdata;
-                        objectData =
+                        const objectData = (
                             typeof currentObj === 'string'
                                 ? JSON.parse(currentObj)
-                                : currentObj || {};
+                                : currentObj || {}
+                        ) as RecordedObjectData;
 
                         // Update meta display text
                         if (!objectData.meta) objectData.meta = {};

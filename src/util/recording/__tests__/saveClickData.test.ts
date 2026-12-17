@@ -5,7 +5,7 @@ import { saveClickData } from '../saveClickData';
 import { inArray } from '../../inArray';
 import { processNodeForClickData } from '../../node/processNodeForClickData';
 import { CONFIG } from '../../../config';
-import { getNodeInfo, nodeConfig } from '../../node';
+import { getNodeInfo } from '../../node';
 import { getAbsoluteOffsets } from '../../node/getAbsoluteOffsets';
 import { mapClickedElementToHtmlFormElement } from '../mapClickedElementToHtmlFormElement';
 import { UDAErrorLogger } from '../../error/error-log';

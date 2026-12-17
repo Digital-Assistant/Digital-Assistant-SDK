@@ -3,6 +3,8 @@
 import { addToolTip } from '../notification';
 import { invokeNextNode } from './invokeNextNode';
 import { translate } from '../translate';
+import type { RecordedObjectData } from '../../models/RecordedObjectData';
+import type { UserClickNode } from '../../models/RecordingModels';
 
 /**
  * Maps the selected element's system tag to a specific action during playback.
@@ -17,11 +19,15 @@ import { translate } from '../translate';
  * @returns `true` if an action was performed, `false` otherwise.
  */
 export const mapSelectedElementAction = (
-    node: any,
-    recordedNode: any,
-    navigationCookieData: any,
-    recordedNodeData: any,
-    timeToInvoke: any,
+    node: HTMLElement,
+    recordedNode: UserClickNode | unknown,
+    navigationCookieData: unknown,
+    recordedNodeData:
+        | RecordedObjectData
+        | { meta?: { selectedElement?: { systemTag?: string } | null } | null }
+        | null
+        | undefined,
+    timeToInvoke: number,
 ) => {
     let performedAction = false;
     // Use a switch statement to handle different system tags of the selected element.

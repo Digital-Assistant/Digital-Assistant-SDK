@@ -6,19 +6,22 @@
 
 import { ActionCreatorWithoutPayload } from '@reduxjs/toolkit';
 import { ActionCreatorWithPayload } from '@reduxjs/toolkit';
-import { AnyAction } from 'redux';
+import { AnyAction } from '@reduxjs/toolkit';
+import axios from 'axios';
 import { BotInfo } from 'detect-browser';
 import { BrowserInfo } from 'detect-browser';
-import { Dispatch } from 'redux';
+import { CombinedState } from '@reduxjs/toolkit';
+import { Dispatch } from '@reduxjs/toolkit';
+import { EmptyObject } from '@reduxjs/toolkit';
 import { KeycloakLoginOptions } from 'keycloak-js';
 import { KeycloakLogoutOptions } from 'keycloak-js';
 import { KeycloakProfile } from 'keycloak-js';
-import { Middleware } from 'redux';
+import { Middleware } from '@reduxjs/toolkit';
 import { MiddlewareArray } from '@reduxjs/toolkit';
 import { NodeInfo } from 'detect-browser';
 import { PayloadAction } from '@reduxjs/toolkit';
 import { ReactNativeInfo } from 'detect-browser';
-import { Reducer } from 'redux';
+import { Reducer } from '@reduxjs/toolkit';
 import { SearchBotDeviceInfo } from 'detect-browser';
 import { Slice } from '@reduxjs/toolkit';
 import { ThunkMiddleware } from '@reduxjs/toolkit';
@@ -28,10 +31,10 @@ import { ToolkitStore } from '@reduxjs/toolkit/dist/configureStore';
 export const addBodyEvents: () => Promise<void>;
 
 // @public
-export const addClickToNode: (node: any) => any;
+export const addClickToNode: <T extends TrackableNode = HTMLElement>(node: T) => T | undefined;
 
 // @public
-export const addEvent: (node: any, eventType: string, callback?: Function | null) => void;
+export const addEvent: (node: EventTarget, eventType: string, callback?: EventListenerOrEventListenerObject | null) => void;
 
 // @public
 export const addNotification: (title?: string, description?: string, status?: 'info' | 'success' | 'warning' | 'error', placement?: string) => void;
@@ -40,26 +43,26 @@ export const addNotification: (title?: string, description?: string, status?: 'i
 export const addNotificationAction: ActionCreatorWithPayload<any, `${string}/${string}`> | ActionCreatorWithoutPayload<`${string}/${string}`>;
 
 // @public (undocumented)
-export const addRecSequenceData: ActionCreatorWithPayload<any, "recording/addRecSequenceData">;
+export const addRecSequenceData: ActionCreatorWithPayload<UserClickNode, "recording/addRecSequenceData">;
 
 // @public
-export const AddToClickObjects: (node: any) => void;
+export const AddToClickObjects: (node: unknown) => void;
 
 // @public
-export const addToolTip: (invokingNode: any, tooltipNode: any, recordedData: any, navigationCookieData: any, enableClick?: boolean, enableFocus?: boolean, enableAnimate?: boolean, message?: string, showButtons?: boolean, isNavigating?: boolean) => void;
+export const addToolTip: (invokingNode: HTMLElement | ParentNode | null, tooltipNode: HTMLElement | ParentNode | null, recordedData?: UserClickNode | unknown, navigationCookieData?: unknown, enableClick?: boolean, enableFocus?: boolean, enableAnimate?: boolean, message?: string, showButtons?: boolean, isNavigating?: boolean) => void;
 
 // @public
 export class ApiClient {
     constructor(config?: ApiClientConfig);
-    delete<T = any>(url: string, config?: any): Promise<ApiResponse<T>>;
-    fetchSpecialNodes(): Promise<any>;
-    get<T = any>(url: string, config?: any): Promise<ApiResponse<T>>;
-    getAxiosInstance(): any;
+    delete<T = any>(url: string, config?: AxiosRequestOptions): Promise<ApiResponse<T>>;
+    fetchSpecialNodes(): Promise<typeof specialNodes>;
+    get<T = any>(url: string, config?: AxiosRequestOptions): Promise<ApiResponse<T>>;
+    getAxiosInstance(): AxiosClientInstance;
     getBaseURL(): string;
     getConfig(): ApiClientConfig;
-    patch<T = any>(url: string, data?: any, config?: any): Promise<ApiResponse<T>>;
-    post<T = any>(url: string, data?: any, config?: any): Promise<ApiResponse<T>>;
-    put<T = any>(url: string, data?: any, config?: any): Promise<ApiResponse<T>>;
+    patch<T = any>(url: string, data?: unknown, config?: AxiosRequestOptions): Promise<ApiResponse<T>>;
+    post<T = any>(url: string, data?: unknown, config?: AxiosRequestOptions): Promise<ApiResponse<T>>;
+    put<T = any>(url: string, data?: unknown, config?: AxiosRequestOptions): Promise<ApiResponse<T>>;
     updateBaseURL(baseURL: string): void;
     updateHeaders(headers: Record<string, string>): void;
 }
@@ -82,7 +85,7 @@ export interface ApiError {
     // (undocumented)
     code?: string;
     // (undocumented)
-    data?: any;
+    data?: unknown;
     // (undocumented)
     message: string;
     problem?: ProblemDetails;
@@ -153,7 +156,14 @@ export const AuthDataConfig: (data: AuthConfigPropTypes) => Promise<AuthConfigPr
 // @public
 export class AuthManager {
     static getInstance(): AuthManager;
-    getSessionData(): any;
+    getSessionData(): {
+        token: string | undefined;
+        refreshToken: string | undefined;
+        idToken: string | undefined;
+        id: string | undefined;
+        email: string | undefined;
+        authenticated: boolean;
+    } | null;
     getToken(): string | undefined;
     getUserProfile(): Promise<KeycloakProfile | undefined>;
     init(config?: AuthManagerConfig): Promise<boolean>;
@@ -176,11 +186,17 @@ export interface AuthManagerConfig {
     url?: string;
 }
 
-// @public
-export const buildQueryParams: (params: Record<string, any>) => string;
+// @public (undocumented)
+type AxiosClientInstance = ReturnType<typeof axios.create>;
+
+// @public (undocumented)
+type AxiosRequestOptions = Parameters<AxiosClientInstance['get']>[1] & Record<string, unknown>;
 
 // @public
-export const buildUrl: (baseUrl: string, path: string, queryParams?: Record<string, any>) => string;
+export const buildQueryParams: (params: Record<string, unknown>) => string;
+
+// @public
+export const buildUrl: (baseUrl: string, path: string, queryParams?: Record<string, unknown>) => string;
 
 // @public
 export const cancelRecording: () => void;
@@ -199,7 +215,7 @@ export const checkBrowser: () => {
 export const checkCssClassNames: (node: any) => boolean;
 
 // @public
-export const checkNodeObjectKeyValue: (node: any, key: string, objectValues: Array<string>, checkType: string) => boolean;
+export const checkNodeObjectKeyValue: (node: HTMLElement, key: string, objectValues: Array<string>, checkType: string) => boolean;
 
 // @public
 export const checkNodeValues: (node: any, checkType: string) => boolean;
@@ -245,6 +261,26 @@ export const clearUserData: ActionCreatorWithoutPayload<"user/clearUserData">;
 export const clickableElementExists: (compareNode: HTMLElement) => boolean;
 
 // @public
+export interface ClickTrackRequest {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    clickedname?: string;
+    // (undocumented)
+    clicktype?: string;
+    // (undocumented)
+    createdat?: number;
+    // (undocumented)
+    domain?: string;
+    // (undocumented)
+    id?: number;
+    // (undocumented)
+    recordid?: number;
+    // (undocumented)
+    usersessionid?: string;
+}
+
+// @public
 export interface ClientUnsupportedDetail {
     // (undocumented)
     minVersion?: string;
@@ -253,7 +289,7 @@ export interface ClientUnsupportedDetail {
 }
 
 // @public
-export const compareArrays: (array1: any, array2: any) => boolean;
+export const compareArrays: (array1: unknown, array2: unknown) => boolean;
 
 // @public
 export const compareNodes: (compareNode: any, recordedNode: any, isPersonalNode?: boolean, match?: any) => any;
@@ -488,7 +524,7 @@ export const DEFAULT_ENVIRONMENT: SdkEnvironment;
 export const delay: (ms: number) => Promise<unknown>;
 
 // @public
-export const deleteRecording: (request: any) => Promise<any>;
+export const deleteRecording: <T extends SequenceList = SequenceList>(request: T) => Promise<SequenceList>;
 
 // @public
 export interface DeprecationNoticeDetail {
@@ -523,7 +559,7 @@ export class DigitalAssistantConfiguration {
 export class DigitalAssistantCore {
     constructor(config: DigitalAssistantConfiguration);
     // (undocumented)
-    dispatch(action: any): any;
+    dispatch(action: Parameters<AppDispatch>[0]): ReturnType<AppDispatch>;
     // (undocumented)
     getApiClient(): ApiClient;
     // (undocumented)
@@ -545,8 +581,8 @@ export const editableStepFormReducer: Reducer<EditableStepFormState, AnyAction>;
 export const editableStepFormSlice: Slice<EditableStepFormState, {
 initializeFormForStep: (state: EditableStepFormState, action: PayloadAction<InitializeFormPayload>) => EditableStepFormState;
 startStepEditing: (state: EditableStepFormState, action: PayloadAction<StartStepEditingPayload>) => void;
-updateDraftChanges: (state: EditableStepFormState, action: PayloadAction<any>) => void;
-startValidation: (state: EditableStepFormState, action: PayloadAction<number | void>) => void;
+updateDraftChanges: (state: EditableStepFormState, action: PayloadAction<UserClickNode | Record<string, unknown>>) => void;
+startValidation: (state: EditableStepFormState) => void;
 markValidationCompleted: (state: EditableStepFormState) => void;
 cancelStepEditing: (state: EditableStepFormState) => void;
 resetForm: (state: EditableStepFormState) => EditableStepFormState;
@@ -582,10 +618,10 @@ export interface EditableStepFormState {
     uiState: UIState;
 }
 
-// @public (undocumented)
+// @public @deprecated (undocumented)
 export const editingReducer: Reducer<EditingStepState, AnyAction>;
 
-// @public (undocumented)
+// @public @deprecated
 export const editingSlice: Slice<EditingStepState, {
 startEditingStep: (state: EditingStepState, action: PayloadAction<{
 recordingId: number;
@@ -604,7 +640,7 @@ editingStepOriginalData: null;
 };
 }, "editing">;
 
-// @public (undocumented)
+// @public @deprecated
 export interface EditingStepState {
     // (undocumented)
     editingStepId: number | null;
@@ -621,11 +657,11 @@ export interface EditingStepState {
 // @public (undocumented)
 interface EditingWorkflowState {
     // (undocumented)
-    draftChanges: any | null;
+    draftChanges: UserClickNode | null;
     // (undocumented)
     isEditing: boolean;
     // (undocumented)
-    originalStepData: any | null;
+    originalStepData: UserClickNode | null;
     // (undocumented)
     validationCompleted: boolean;
     // (undocumented)
@@ -663,7 +699,7 @@ export const ENDPOINT: {
 // @public
 class ErrorLoggerService {
     constructor(config: DigitalAssistantConfiguration);
-    error(message: string, exception?: any): void;
+    error(message: string, exception?: unknown): void;
 }
 
 // @public
@@ -693,24 +729,35 @@ export const fetchHtmlFormElements: () => ({
 })[];
 
 // @public
-export const fetchRecord: (request?: RecordRequest) => Promise<any>;
+export const fetchRecord: (request?: RecordRequest) => Promise<SequenceList>;
 
 // @public
-export const fetchSearchResults: (request?: SearchRequest) => Promise<any>;
+export const fetchSearchResults: (request?: SearchRequest) => Promise<SequenceList[]>;
 
 // @public
-export const fetchSpecialNodes: (request?: any) => Promise<any>;
+export const fetchSpecialNodes: (request?: Record<string, unknown>) => Promise<typeof specialNodes>;
 
 // @public (undocumented)
-export const fetchStatuses: (request?: {
-    category: string;
-}) => Promise<any>;
+export const fetchStatuses: (request?: FetchStatusesRequest) => Promise<StatusRecord[]>;
 
 // @public
-export const finalSaveSequence: (request: any, recordData: any[], onProgress?: ((percent: number) => void) | undefined) => Promise<{
-    response: any;
-    updatedRecordData: any[];
-}>;
+export interface FetchStatusesRequest {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    category: string;
+}
+
+// @public
+export const finalSaveSequence: <TStep extends UserClickNode = UserClickNode>(request: SequenceList, recordData: TStep[], onProgress?: ((percent: number) => void) | undefined) => Promise<FinalSaveSequenceResult<TStep>>;
+
+// @public
+export interface FinalSaveSequenceResult<TStep = UserClickNode> {
+    // (undocumented)
+    response: SequenceList;
+    // (undocumented)
+    updatedRecordData: TStep[];
+}
 
 // @public (undocumented)
 export const flowReducer: Reducer<FlowState, AnyAction>;
@@ -718,8 +765,8 @@ export const flowReducer: Reducer<FlowState, AnyAction>;
 // @public (undocumented)
 export const flowSlice: Slice<FlowState, {
 setSearchKeyword: (state: FlowState, action: PayloadAction<string>) => void;
-setSearchResults: (state: FlowState, action: PayloadAction<any[]>) => void;
-appendSearchResults: (state: FlowState, action: PayloadAction<any[]>) => void;
+setSearchResults: (state: FlowState, action: PayloadAction<SequenceList[]>) => void;
+appendSearchResults: (state: FlowState, action: PayloadAction<SequenceList[]>) => void;
 setPage: (state: FlowState, action: PayloadAction<number>) => void;
 incrementPage: (state: FlowState) => void;
 setHasMorePages: (state: FlowState, action: PayloadAction<boolean>) => void;
@@ -750,9 +797,19 @@ export interface FlowState {
     // (undocumented)
     searchKeyword: string;
     // (undocumented)
-    searchResults: any[];
+    searchResults: SequenceList[];
     // (undocumented)
     showSearch: boolean;
+}
+
+// @public
+export interface FormElementCandidate {
+    // (undocumented)
+    getAttribute: (name: string) => string | null;
+    // (undocumented)
+    hasAttribute: (name: string) => boolean;
+    // (undocumented)
+    nodeName: string;
 }
 
 // @public (undocumented)
@@ -770,7 +827,7 @@ export interface FormErrors {
 // @public
 export interface FormFields {
     // (undocumented)
-    customMetadata: Record<string, any>;
+    customMetadata: Record<string, unknown>;
     // (undocumented)
     slowPlaybackTime: string;
     // (undocumented)
@@ -817,16 +874,16 @@ export const getBrowserZoomFactor: () => number;
 export const getBuildDefaults: () => Record<SdkEnvironment, RuntimeUrls>;
 
 // @public
-export const getClickedInputLabels: (node: HTMLElement, fromDocument?: boolean, selectchange?: boolean) => any;
+export const getClickedInputLabels: (node: HTMLElement, fromDocument?: boolean, selectchange?: boolean) => string | null;
 
 // @public
-export const getClickedNodeLabel: (data: any) => string;
+export const getClickedNodeLabel: (data: unknown) => string;
 
 // @public
 export const getCurrentPlayItem: () => any;
 
 // @public
-export const getDirectInnerText: (element: any) => string;
+export const getDirectInnerText: (element: unknown) => string;
 
 // @public
 export const getDistance: (node1: any, node2: any) => number;
@@ -845,7 +902,7 @@ export const getEffectiveZoomInfo: () => {
 export const getEnablePlugin: () => boolean;
 
 // @public
-export const getLabelsForInputElement: (element: any) => any;
+export const getLabelsForInputElement: (element: HTMLElement) => string;
 
 // @public (undocumented)
 export const getMissingAuthConfig: (config?: RuntimeConfig) => string[];
@@ -855,7 +912,7 @@ export const getNodeCoordinates: (element: any, windowSize: any) => any;
 
 // @public
 export const getNodeInfo: (node: HTMLElement) => {
-    nodePosition: any;
+    nodePosition: DOMRect;
     screenSize: any;
     nodePagePosition: any;
     zoomInfo: {
@@ -872,7 +929,7 @@ export const getNodeInfo: (node: HTMLElement) => {
 export const getNodeLabels: (node: any, inputlabels: any, iterationno: any, iterate?: boolean, getchildlabels?: boolean, fromclick?: boolean, iteratelimit?: number, ignorenode?: any) => any;
 
 // @public
-export const getObjData: (obj: string) => any;
+export const getObjData: (obj: ObjectDataInput) => RecordedObjectData;
 
 // @public
 export const getRecordingName: (recordingSequence: any) => string;
@@ -881,7 +938,7 @@ export const getRecordingName: (recordingSequence: any) => string;
 export const getRecordingState: (state: RootState) => RecordingState_2;
 
 // @public
-export const getRecSequenceData: (state: RootState) => any[];
+export const getRecSequenceData: (state: RootState) => UserClickNode[];
 
 // @public
 export const getRowObject: (data: any) => {
@@ -926,7 +983,7 @@ export const getUserId: () => Promise<string | null>;
 export const getUserSessionId: () => Promise<string | null>;
 
 // @public
-export const getVoteRecord: (request?: any) => Promise<any>;
+export const getVoteRecord: (request?: VoteTargetRequest | null) => Promise<SequenceVote>;
 
 // @public
 export const hasClass: (element: HTMLElement, classList: string[]) => boolean;
@@ -954,7 +1011,7 @@ export type HostAuthTokenRenewer = () => Promise<HostAuthToken | null | undefine
 export const ignoreTags: string[];
 
 // @public
-export const inArray: (elem: any, array: any) => boolean;
+export const inArray: (elem: unknown, array: readonly unknown[] | unknown) => boolean;
 
 // @public
 export const initializeClickTracking: () => void;
@@ -972,7 +1029,7 @@ interface InitializeFormPayload {
     // (undocumented)
     isUpdateMode: boolean;
     // (undocumented)
-    item: any;
+    item: UserClickNode;
     // (undocumented)
     recordingId?: number;
 }
@@ -995,11 +1052,17 @@ export const isKeycloakSsoEnabled: (config?: RuntimeConfig) => boolean;
 // @public
 export const keyCloakStore: (sessionData: UDASessionData, data: any) => Promise<void>;
 
-// @public
-export const mapClickedElementToHtmlFormElement: (node: any) => any;
+// @public (undocumented)
+export const mapClickedElementToHtmlFormElement: (node: FormElementCandidate) => RecordedElementSelection;
 
 // @public
-export const mapSelectedElementAction: (node: any, recordedNode: any, navigationCookieData: any, recordedNodeData: any, timeToInvoke: any) => boolean;
+export const mapSelectedElementAction: (node: HTMLElement, recordedNode: UserClickNode | unknown, navigationCookieData: unknown, recordedNodeData: RecordedObjectData | {
+    meta?: {
+        selectedElement?: {
+            systemTag?: string;
+        } | null;
+    } | null;
+} | null | undefined, timeToInvoke: number) => boolean;
 
 // @public (undocumented)
 export const markValidationCompleted: ActionCreatorWithoutPayload<"editableStepForm/markValidationCompleted">;
@@ -1010,8 +1073,39 @@ export const matchAction: (node: any, selectedNode: any, selectedRecordingDetail
 // @public
 export const matchNode: (recordedNode: any) => Promise<boolean>;
 
+// @public
+export type NodeConfig = typeof _nodeConfig & {
+    cancelRecordingDuringRecordingNodes: string[];
+    tooltipDisplayedNodes: string[];
+    [key: string]: unknown;
+};
+
 // @public (undocumented)
-export const nodeConfig: any;
+export const nodeConfig: NodeConfig;
+
+// @public (undocumented)
+const _nodeConfig: {
+    JARO_WEIGHT: number;
+    JARO_WEIGHT_PERSONAL: number;
+    personalNodeIgnoreAttributes: string[];
+    ignoreElements: string[];
+    ignoreAttributes: string[];
+    innerTextWeight: number;
+    ignoreNodesFromIndexing: string[];
+    ignoreNodesContainingClassNames: string[];
+    cancelRecordingDuringRecordingNodes: never[];
+    addClickToSpecialNodes: string[];
+    ignoreClicksOnSpecialNodes: string[];
+    customNameForSpecialNodes: {
+        'ngb-datepicker': string;
+        'mat-datepicker-content': string;
+        'ngx-daterangepicker-material': string;
+    };
+    specialInputClickClassNames: string[];
+    commonTags: string[];
+    tooltipDisplayedNodes: never[];
+    ignoreDynamicAttributeText: string[];
+};
 
 // @public (undocumented)
 interface Notification_2 {
@@ -1040,6 +1134,9 @@ export interface NotificationState {
     notifications: Notification_2[];
 }
 
+// @public (undocumented)
+export type ObjectDataInput = string | RecordedObjectData | Record<string, unknown> | null | undefined;
+
 // @public
 export const observer: {
     observe: (target: Node, options?: MutationObserverInit) => void;
@@ -1048,13 +1145,13 @@ export const observer: {
 };
 
 // @public
-export const off: (eventType: any, listener: any) => void;
+export const off: <TEvent extends Event = CustomEvent<any>>(eventType: string, listener: (event: TEvent) => void) => void;
 
 // @public
-export const on: (eventType: any, listener: any) => void;
+export const on: <TEvent extends Event = CustomEvent<any>>(eventType: string, listener: (event: TEvent) => void) => void;
 
 // @public
-export const once: (eventType: any, listener: any) => void;
+export const once: <TEvent extends Event = CustomEvent<any>>(eventType: string, listener: (event: TEvent) => void) => void;
 
 // @public
 export class PlaybackService {
@@ -1070,10 +1167,10 @@ export const playbackService: PlaybackService;
 export const playNextNode: () => void;
 
 // @public
-export const postRecordSequenceData: (request: any) => Promise<any>;
+export const postRecordSequenceData: <T extends SequenceList = SequenceList>(request: T) => Promise<SequenceList>;
 
 // @public
-export const prepareRecordSequencePayload: (request: any) => Promise<any>;
+export const prepareRecordSequencePayload: <T extends SequenceList = SequenceList>(request: T) => Promise<T & SequenceList>;
 
 // @public (undocumented)
 export interface ProblemDetails {
@@ -1099,16 +1196,86 @@ export interface ProblemDetails {
 export const processDistanceOfNodes: (matchingNodes: any, selectedNode: any) => any;
 
 // @public
-export const processNodeForClickData: (node: any) => Promise<any>;
+export const processNodeForClickData: (node: Node) => Promise<RecordedObjectData>;
 
 // @public
-export const processUrlArgs: (url: string, request?: any) => string;
+export const processUrlArgs: (url: string, request?: Record<string, unknown>) => string;
 
 // @public
-export const profanityCheck: (request: any) => Promise<any>;
+export const profanityCheck: (request: string | Record<string, unknown>) => Promise<ProfanityCheckResponse>;
 
 // @public
-export const recordClicks: (request?: any) => Promise<any>;
+export interface ProfanityCheckResponse {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    Terms?: ProfanityTerm[];
+}
+
+// @public
+export interface ProfanityTerm {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    Term: string;
+}
+
+// @public
+export const recordClicks: <T extends UserClickNode = UserClickNode>(request?: T) => Promise<UserClickNode>;
+
+// @public
+export interface RecordedElementSelection {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    displayName?: string;
+    // (undocumented)
+    inputElement?: string | string[];
+    // (undocumented)
+    inputType?: string | string[];
+    // (undocumented)
+    systemTag?: string;
+}
+
+// @public
+export interface RecordedObjectData {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    meta?: RecordedStepMeta | null;
+    // (undocumented)
+    node?: SerializedDomNode;
+    // (undocumented)
+    offset?: {
+        x?: number;
+        y?: number;
+        [key: string]: unknown;
+    };
+}
+
+// @public
+export interface RecordedStepMeta {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    displayText?: string;
+    // (undocumented)
+    inputType?: string;
+    // (undocumented)
+    inputTypeDescription?: string;
+    // (undocumented)
+    isPersonal?: boolean;
+    // (undocumented)
+    selectedElement?: RecordedElementSelection | null;
+    // (undocumented)
+    skipDuringPlay?: boolean;
+    // (undocumented)
+    slowPlaybackTime?: number | string;
+    // (undocumented)
+    systemDetected?: RecordedElementSelection | null;
+    // (undocumented)
+    tooltipInfo?: string;
+}
 
 // @public (undocumented)
 export const recordingReducer: Reducer<RecordingState_2, AnyAction>;
@@ -1119,9 +1286,9 @@ setIsRecording: (state: RecordingState_2, action: PayloadAction<boolean>) => voi
 setIsPlaying: (state: RecordingState_2, action: PayloadAction<string>) => void;
 setManualPlay: (state: RecordingState_2, action: PayloadAction<string>) => void;
 setPlayDelay: (state: RecordingState_2, action: PayloadAction<string>) => void;
-setRecSequenceData: (state: RecordingState_2, action: PayloadAction<any[]>) => void;
-addRecSequenceData: (state: RecordingState_2, action: PayloadAction<any>) => void;
-setSelectedRecordingDetails: (state: RecordingState_2, action: PayloadAction<any | null>) => void;
+setRecSequenceData: (state: RecordingState_2, action: PayloadAction<UserClickNode[]>) => void;
+addRecSequenceData: (state: RecordingState_2, action: PayloadAction<UserClickNode>) => void;
+setSelectedRecordingDetails: (state: RecordingState_2, action: PayloadAction<SequenceList | null>) => void;
 setShowRecord: (state: RecordingState_2, action: PayloadAction<boolean>) => void;
 setShowLoader: (state: RecordingState_2, action: PayloadAction<boolean>) => void;
 resetRecordingState: () => {
@@ -1129,8 +1296,8 @@ isRecording: boolean;
 isPlaying: string;
 manualPlay: string;
 playDelay: string;
-recSequenceData: any[];
-selectedRecordingDetails: any | null;
+recSequenceData: UserClickNode[];
+selectedRecordingDetails: SequenceList | null;
 showRecord: boolean;
 showLoader: boolean;
 };
@@ -1147,9 +1314,9 @@ interface RecordingState_2 {
     // (undocumented)
     playDelay: string;
     // (undocumented)
-    recSequenceData: any[];
+    recSequenceData: UserClickNode[];
     // (undocumented)
-    selectedRecordingDetails: any | null;
+    selectedRecordingDetails: SequenceList | null;
     // (undocumented)
     showLoader: boolean;
     // (undocumented)
@@ -1160,7 +1327,9 @@ export { RecordingState_2 as RecordingState }
 // @public
 export interface RecordRequest {
     // (undocumented)
-    additionalParams?: any;
+    [key: string]: unknown;
+    // (undocumented)
+    additionalParams?: Record<string, unknown> | string | null;
     // (undocumented)
     domain?: string;
     // (undocumented)
@@ -1170,22 +1339,24 @@ export interface RecordRequest {
 }
 
 // @public
-export const recordSequence: (request: any) => Promise<any>;
+export const recordSequence: <T extends SequenceList = SequenceList>(request: T) => Promise<SequenceList>;
 
 // @public
-export const recordUserClick: (node: any, event: any) => Promise<boolean>;
+export const recordUserClick: (node: EventTarget | HTMLElement | null | undefined, event: Event | {
+    isTrusted?: boolean;
+}) => Promise<boolean>;
 
 // @public
-export const recordUserClickData: (clickType?: string, clickedName?: string, recordId?: number) => Promise<any>;
+export const recordUserClickData: (clickType?: string, clickedName?: string, recordId?: number) => Promise<unknown>;
 
 // @public
 export const removeCircularReference: (nodeData: any) => any;
 
 // @public
-export const removeFrameWorkAttributes: (node: any) => any;
+export const removeFrameWorkAttributes: <T extends Node = HTMLElement>(node: T) => T;
 
 // @public
-export const removeFromArray: (array: any, value: any) => any[];
+export const removeFromArray: <T = unknown>(array: unknown, value: unknown) => T[];
 
 // @public
 export const removeToolTip: () => void;
@@ -1241,14 +1412,17 @@ export const resolveTokenUrl: (config?: RuntimeConfig) => string;
 export const resolveUrl: (key: RuntimeUrlKey, config?: RuntimeConfig) => string;
 
 // @public (undocumented)
-export type RootState = {
-    validation: ReturnType<typeof validationReducer>;
-    user: ReturnType<typeof userReducer>;
-    recording: ReturnType<typeof recordingReducer>;
-    flow: ReturnType<typeof flowReducer>;
-    editableStepForm: ReturnType<typeof editableStepFormReducer>;
-    notification: ReturnType<typeof notificationReducer>;
-};
+const rootReducer: Reducer<CombinedState<    {
+validation: ValidationState;
+user: UserState;
+recording: RecordingState_2;
+flow: FlowState;
+editableStepForm: EditableStepFormState;
+notification: NotificationState;
+}>, AnyAction>;
+
+// @public (undocumented)
+export type RootState = ReturnType<typeof rootReducer>;
 
 // @public (undocumented)
 export type RuntimeConfig = Record<string, unknown>;
@@ -1259,21 +1433,30 @@ export type RuntimeUrlKey = 'apiBaseUrl' | 'tokenUrl' | 'llmUrl' | 'keycloakUrl'
 // @public (undocumented)
 export type RuntimeUrls = Record<RuntimeUrlKey, string>;
 
-// @public
-export const saveClickData: (node: any, text: string, meta: any) => Promise<false | {
-    domain: string;
-    urlpath: string;
-    clickednodename: string;
-    html5: number;
-    clickedpath: string;
-    objectdata: string;
-}>;
+// @public (undocumented)
+export const saveClickData: (node: HTMLElement | null | undefined, text: string, meta: RecordedStepMeta | null | undefined) => Promise<SavedClickData | false>;
 
 // @public
-export const saveStepChanges: (params: SaveStepParams) => Promise<ServiceResult>;
+export interface SavedClickData extends UserClickNode {
+    // (undocumented)
+    clickednodename: string;
+    // (undocumented)
+    clickedpath: string;
+    // (undocumented)
+    domain: string;
+    // (undocumented)
+    html5: number;
+    // (undocumented)
+    objectdata: string;
+    // (undocumented)
+    urlpath: string;
+}
+
+// @public
+export const saveStepChanges: <TStep extends UserClickNode = UserClickNode>(params: SaveStepParams<TStep>) => Promise<ServiceResult<TStep[]>>;
 
 // @public (undocumented)
-export interface SaveStepParams {
+export interface SaveStepParams<TStep extends StepRecordInput = UserClickNode> {
     // (undocumented)
     index: number;
     // (undocumented)
@@ -1281,7 +1464,7 @@ export interface SaveStepParams {
     // (undocumented)
     isUpdateMode: boolean;
     // (undocumented)
-    recordData: any[];
+    recordData: TStep[];
     // (undocumented)
     recordingId?: number;
     // (undocumented)
@@ -1327,7 +1510,9 @@ export const searchNodes: (recordedNode: any, compareElements: any) => Promise<a
 // @public
 export interface SearchRequest {
     // (undocumented)
-    additionalParams?: any;
+    [key: string]: unknown;
+    // (undocumented)
+    additionalParams?: Record<string, unknown> | string | null;
     // (undocumented)
     domain?: string;
     // (undocumented)
@@ -1339,7 +1524,86 @@ export interface SearchRequest {
 }
 
 // @public (undocumented)
-export interface ServiceResult<T = any> {
+export interface SequenceList {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    additionalParams?: Record<string, unknown> | string | null;
+    // (undocumented)
+    createdat?: number;
+    // (undocumented)
+    deleted?: number;
+    // (undocumented)
+    domain?: string;
+    // (undocumented)
+    downVoteCount?: number;
+    // (undocumented)
+    id?: number | string;
+    // (undocumented)
+    isIgnored?: number | string;
+    // (undocumented)
+    isValid?: number;
+    // (undocumented)
+    name?: string | null;
+    // (undocumented)
+    sequenceVotes?: SequenceVote[] | null;
+    // (undocumented)
+    SharableLink?: string;
+    // (undocumented)
+    sharableLink?: string;
+    // (undocumented)
+    upVoteCount?: number;
+    // (undocumented)
+    userclicknodelist?: string;
+    // (undocumented)
+    userclicknodesSet?: UserClickNode[] | null;
+    // (undocumented)
+    usersessionid?: string | null;
+}
+
+// @public (undocumented)
+export type SequencePayloadInput = SequenceList;
+
+// @public
+export interface SequenceVote {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    downvote?: number;
+    // (undocumented)
+    id?: number;
+    // (undocumented)
+    sequenceid?: number;
+    // (undocumented)
+    upvote?: number;
+}
+
+// @public
+export interface SerializedDomNode {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    attributes?: Record<string, unknown>;
+    // (undocumented)
+    childNodes?: SerializedDomNode[];
+    // (undocumented)
+    className?: string;
+    // (undocumented)
+    nodeInfo?: Record<string, unknown>;
+    // (undocumented)
+    nodeName?: string;
+    // (undocumented)
+    offset?: {
+        x?: number;
+        y?: number;
+        [key: string]: unknown;
+    };
+    // (undocumented)
+    outerHTML?: string;
+}
+
+// @public (undocumented)
+export interface ServiceResult<T = unknown> {
     // (undocumented)
     data?: T;
     // (undocumented)
@@ -1376,10 +1640,10 @@ export const setMountedState: ActionCreatorWithPayload<boolean, "editableStepFor
 export const setPlayDelay: ActionCreatorWithPayload<string, "recording/setPlayDelay">;
 
 // @public (undocumented)
-export const setRecSequenceData: ActionCreatorWithPayload<any[], "recording/setRecSequenceData">;
+export const setRecSequenceData: ActionCreatorWithPayload<UserClickNode[], "recording/setRecSequenceData">;
 
 // @public (undocumented)
-export const setSelectedRecordingDetails: ActionCreatorWithPayload<any, "recording/setSelectedRecordingDetails">;
+export const setSelectedRecordingDetails: ActionCreatorWithPayload<SequenceList | null, "recording/setSelectedRecordingDetails">;
 
 // @public (undocumented)
 export const setShowLoader: ActionCreatorWithPayload<boolean, "recording/setShowLoader">;
@@ -1403,7 +1667,7 @@ export const setTooltipError: ActionCreatorWithPayload<boolean, "editableStepFor
 export const setUserData: ActionCreatorWithPayload<any, "user/setUserData">;
 
 // @public
-export const simulateHover: (node: any) => void;
+export const simulateHover: (node: EventTarget | null | undefined) => void;
 
 // @public
 export const simulateMouseLeave: (node: any) => void;
@@ -1487,11 +1751,36 @@ interface StartStepEditingPayload {
     // (undocumented)
     recordingId: number;
     // (undocumented)
-    stepData: any;
+    stepData: UserClickNode;
 }
 
 // @public (undocumented)
 export const startValidation: ActionCreatorWithoutPayload<"editableStepForm/startValidation">;
+
+// @public
+export interface StatusRecord {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    category?: string;
+    // (undocumented)
+    createdAt?: string;
+    // (undocumented)
+    description?: string | null;
+    // (undocumented)
+    id?: number;
+    // (undocumented)
+    isActive?: boolean;
+    // (undocumented)
+    name?: string;
+    // (undocumented)
+    order?: number | null;
+    // (undocumented)
+    updatedAt?: string;
+}
+
+// @public
+export type StepRecordInput = UserClickNode;
 
 // @public
 export class StorageUtil {
@@ -1506,30 +1795,37 @@ export class StorageUtil {
 }
 
 // @public (undocumented)
-export const store: ToolkitStore<    {
+export const store: ToolkitStore<EmptyObject & {
 validation: ValidationState;
 user: UserState;
 recording: RecordingState_2;
 flow: FlowState;
 editableStepForm: EditableStepFormState;
 notification: NotificationState;
-}, AnyAction, MiddlewareArray<[ThunkMiddleware<    {
+}, AnyAction, MiddlewareArray<[ThunkMiddleware<CombinedState<    {
 validation: ValidationState;
 user: UserState;
 recording: RecordingState_2;
 flow: FlowState;
 editableStepForm: EditableStepFormState;
 notification: NotificationState;
-}, AnyAction, undefined>, Middleware<    {}, RootState, Dispatch<AnyAction>>]>>;
+}>, AnyAction, undefined>, Middleware<object, CombinedState<    {
+validation: ValidationState;
+user: UserState;
+recording: RecordingState_2;
+flow: FlowState;
+editableStepForm: EditableStepFormState;
+notification: NotificationState;
+}>, Dispatch<AnyAction>>]>>;
 
 // @public (undocumented)
-export let timer: any;
+export let timer: ReturnType<typeof setTimeout> | null;
 
 // @public
-export const togglePersonalInfo: (recordData: any[], index: number) => any[];
+export const togglePersonalInfo: <TStep extends UserClickNode = UserClickNode>(recordData: TStep[], index: number) => TStep[];
 
 // @public
-export const toggleSkipDuringPlay: (recordData: any[], index: number) => any[];
+export const toggleSkipDuringPlay: <TStep extends UserClickNode = UserClickNode>(recordData: TStep[], index: number) => TStep[];
 
 // @public
 type TooltipPosition = 'top' | 'right' | 'bottom' | 'left';
@@ -1545,6 +1841,16 @@ interface TooltipPositionResult {
 // @public
 type TooltipPositionVariant = TooltipPosition | `${TooltipPosition}-start` | `${TooltipPosition}-end`;
 
+// @public (undocumented)
+interface TrackableNode {
+    // (undocumented)
+    addedClickRecord?: boolean;
+    // (undocumented)
+    classList?: Pick<DOMTokenList, 'contains'>;
+    // (undocumented)
+    outerHTML?: string;
+}
+
 // @public
 export const translate: (attr: any) => string;
 
@@ -1555,7 +1861,7 @@ export class TranslateService {
 }
 
 // @public
-export const trigger: (eventType: any, data: any) => void;
+export const trigger: <T = unknown>(eventType: string, data?: Record<string, unknown> | CustomEventInit<T> | undefined) => void;
 
 // @public
 export const UDA_CLIENT_UNSUPPORTED_EVENT = "UDAClientUnsupported";
@@ -1578,7 +1884,7 @@ export class UDAConfigurationError extends Error {
 
 // @public (undocumented)
 export const UDAConsoleLogger: {
-    info: (mes: any, levelNumber?: number) => void;
+    info: (mes: unknown, levelNumber?: number) => void;
 };
 
 // @public (undocumented)
@@ -1586,7 +1892,7 @@ export const UDADigestMessage: (textMessage: any, algorithm: any) => Promise<any
 
 // @public (undocumented)
 export const UDAErrorLogger: {
-    error: (message: any, exception?: any) => Promise<void>;
+    error: (message: unknown, _exception?: unknown) => Promise<void>;
 };
 
 // @public (undocumented)
@@ -1647,44 +1953,44 @@ interface UpdateCustomMetadataPayload {
     // (undocumented)
     key: string;
     // (undocumented)
-    value: any;
+    value: unknown;
 }
 
 // @public
-export const updateCustomMetadataService: (recordData: any[], index: number, metaKey: string, value: any) => any[];
+export const updateCustomMetadataService: <TStep extends UserClickNode = UserClickNode>(recordData: TStep[], index: number, metaKey: string, value: unknown) => TStep[];
 
 // @public
-export const updateDelayTimeMetadata: (recordData: any[], index: number, time: number | string) => ServiceResult<any[]>;
+export const updateDelayTimeMetadata: <TStep extends UserClickNode = UserClickNode>(recordData: TStep[], index: number, time: number | string) => ServiceResult<TStep[]>;
 
 // @public (undocumented)
-export const updateDraftChanges: ActionCreatorWithPayload<any, "editableStepForm/updateDraftChanges">;
+export const updateDraftChanges: ActionCreatorWithPayload<UserClickNode | Record<string, unknown>, "editableStepForm/updateDraftChanges">;
 
 // @public
-export interface UpdateMetadataParams {
+export interface UpdateMetadataParams<TStep extends StepRecordInput = UserClickNode> {
     // (undocumented)
     index: number;
     // (undocumented)
     metaKey: string;
     // (undocumented)
-    recordData: any[];
+    recordData: TStep[];
     // (undocumented)
-    value: any;
+    value: unknown;
 }
 
 // @public (undocumented)
-export const updateRecordClicks: (request?: any) => Promise<any>;
+export const updateRecordClicks: <T extends UserClickNode = UserClickNode>(request?: T) => Promise<UserClickNode>;
 
 // @public
-export const updateRecording: (request: any) => Promise<any>;
+export const updateRecording: <T extends SequenceList = SequenceList>(request: T) => Promise<SequenceList>;
 
 // @public
-export const updateRecordSequenceData: (request: any) => Promise<any>;
+export const updateRecordSequenceData: <T extends SequenceList = SequenceList>(request: T) => Promise<SequenceList>;
 
 // @public
 export const updateRecordToStore: (index: any) => Promise<void>;
 
 // @public
-export const updateSequnceIndex: (id: number) => Promise<any>;
+export const updateSequnceIndex: (id: number) => Promise<Record<string, unknown>>;
 
 // @public
 export const updateSessionName: (sessionName: string) => void;
@@ -1693,28 +1999,52 @@ export const updateSessionName: (sessionName: string) => void;
 export const updateSlowPlaybackTime: ActionCreatorWithPayload<string, "editableStepForm/updateSlowPlaybackTime">;
 
 // @public
-export const updateStepMetadata: (params: UpdateMetadataParams) => any[];
+export const updateStepMetadata: <TStep extends UserClickNode = UserClickNode>(params: UpdateMetadataParams<TStep>) => TStep[];
 
 // @public (undocumented)
 export const updateStepName: ActionCreatorWithPayload<string, "editableStepForm/updateStepName">;
 
 // @public
-export const updateStepNameService: (recordData: any[], index: number, stepName: string) => any[];
+export const updateStepNameService: <TStep extends UserClickNode = UserClickNode>(recordData: TStep[], index: number, stepName: string) => TStep[];
 
 // @public
-export const updateStepType: (recordData: any[], index: number, type: string) => any[];
+export const updateStepType: <TStep extends UserClickNode = UserClickNode>(recordData: TStep[], index: number, type: string) => TStep[];
 
 // @public (undocumented)
 export const updateTooltip: ActionCreatorWithPayload<string, "editableStepForm/updateTooltip">;
 
 // @public
-export const updateTooltipMetadata: (recordData: any[], index: number, tooltip: string) => ServiceResult<any[]>;
+export const updateTooltipMetadata: <TStep extends UserClickNode = UserClickNode>(recordData: TStep[], index: number, tooltip: string) => ServiceResult<TStep[]>;
 
 // @public
 export const updateTooltipPosition: (position: string) => void;
 
 // @public
-export const userClick: (payload: any) => Promise<any>;
+export const userClick: (payload: ClickTrackRequest) => Promise<unknown>;
+
+// @public (undocumented)
+export interface UserClickNode {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    clickednodename?: string;
+    // (undocumented)
+    clickedpath?: string;
+    // (undocumented)
+    createdat?: number;
+    // (undocumented)
+    domain?: string;
+    // (undocumented)
+    html5?: number;
+    // (undocumented)
+    id?: number | string;
+    // (undocumented)
+    objectdata?: string;
+    // (undocumented)
+    sessionid?: string;
+    // (undocumented)
+    urlpath?: string;
+}
 
 // @public (undocumented)
 export const userReducer: Reducer<UserState, AnyAction>;
@@ -1797,7 +2127,15 @@ export interface ValidationState {
 }
 
 // @public
-export const vote: (request?: any, type?: string) => Promise<ApiResponse<any>>;
+export const vote: (request?: VoteTargetRequest | null, type?: string) => Promise<ApiResponse<SequenceList>>;
+
+// @public (undocumented)
+export interface VoteTargetRequest {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    id?: number | string;
+}
 
 // @public (undocumented)
 export const warnClientSecretDeprecated: () => void;

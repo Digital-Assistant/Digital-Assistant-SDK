@@ -1,29 +1,48 @@
+import type { RecordedObjectData } from '../../models/RecordedObjectData';
+
+export type ObjectDataInput =
+    | string
+    | RecordedObjectData
+    | Record<string, unknown>
+    | null
+    | undefined;
+
 /**
- * Parses a JSON string and ensures the resulting object has a `meta` property.
- * This function is designed to safely parse JSON strings that represent recorded metadata.
- * If the parsed object is a plain object and does not have a `meta` property, it will be added.
+ * Parses a JSON string or normalizes an already-parsed object into a tolerant-reader
+ * `RecordedObjectData`. Plain objects are guaranteed to carry a `meta` object; invalid
+ * JSON, empty strings, or nullish inputs safely fall back to `{}`.
  *
- * @param obj The JSON string to parse.
- * @returns The parsed object. If parsing fails, an empty object is returned.
- *          If the parsed object is a plain object, it is guaranteed to have a `meta` property.
+ * @param obj The JSON string or object representing recorded node metadata.
+ * @returns The normalized `RecordedObjectData` object (or `{}` on invalid input).
  */
-export const getObjData = (obj: string) => {
+export const getObjData = (obj: ObjectDataInput): RecordedObjectData => {
     try {
-        // Attempt to parse the JSON string.
-        const parsed = JSON.parse(obj);
-        // Check if the parsed result is a plain object (i.e., not an array or primitive).
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            // If it's a plain object, ensure that a `meta` property exists.
-            // If it doesn't, initialize it as an empty object.
-            if ((parsed as any).meta === undefined) {
-                (parsed as any).meta = {};
+        if (typeof obj !== 'string') {
+            if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                const existing = obj as RecordedObjectData;
+                return {
+                    ...existing,
+                    meta:
+                        existing.meta &&
+                        typeof existing.meta === 'object' &&
+                        !Array.isArray(existing.meta)
+                            ? { ...existing.meta }
+                            : {},
+                };
             }
+            return {};
         }
-        // Return the parsed and potentially modified object.
-        return parsed as any;
-    } catch (e) {
-        // If JSON.parse fails, swallow the error and return an empty object,
-        // as expected by tests and to prevent crashes.
+
+        const parsed: unknown = JSON.parse(obj);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const record = parsed as RecordedObjectData;
+            if (record.meta === undefined) {
+                record.meta = {};
+            }
+            return record;
+        }
+        return parsed as RecordedObjectData;
+    } catch {
         return {};
     }
 };

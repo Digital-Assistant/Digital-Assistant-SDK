@@ -4,28 +4,38 @@
  * Contains all metadata manipulation and step saving logic
  */
 
-import { updateRecordClicks, updateSequnceIndex } from './RecordService';
-import { profanityCheck } from './RecordService';
-import { CONFIG } from '../config/constants';
 import {
+    profanityCheck,
+    updateRecordClicks,
+    updateSequnceIndex,
+} from './RecordService';
+import type { RecordedElementSelection } from '../models/RecordedObjectData';
+import type {
+    ProfanityTerm,
+    StepRecordInput,
+    UserClickNode,
+} from '../models/RecordingModels';
+import { getObjData } from '../util/node/getObjData';
+import {
+    validateDelayTime,
     validateStepName,
     validateTooltip,
-    validateDelayTime,
-    ValidationResult,
 } from '../util/validation/formValidators';
 
 /**
  * TypeScript Interfaces
  */
-export interface UpdateMetadataParams {
-    recordData: any[];
+export interface UpdateMetadataParams<
+    TStep extends StepRecordInput = UserClickNode,
+> {
+    recordData: TStep[];
     index: number;
     metaKey: string;
-    value: any;
+    value: unknown;
 }
 
-export interface SaveStepParams {
-    recordData: any[];
+export interface SaveStepParams<TStep extends StepRecordInput = UserClickNode> {
+    recordData: TStep[];
     index: number;
     stepEditValue: string;
     isUpdateMode: boolean;
@@ -36,25 +46,11 @@ export interface SaveStepParams {
     tooltipInfo?: string;
 }
 
-export interface ServiceResult<T = any> {
+export interface ServiceResult<T = unknown> {
     success: boolean;
     data?: T;
     error?: string;
 }
-
-/**
- * Helper function to parse objectdata
- */
-const getObjData = (objectdata: string | object): any => {
-    try {
-        return typeof objectdata === 'string'
-            ? JSON.parse(objectdata)
-            : objectdata || {};
-    } catch (e) {
-        console.error('Error parsing objectdata:', e);
-        return {};
-    }
-};
 
 /**
  * Validate step name and check for profanity
@@ -82,9 +78,9 @@ export const validateStepNameWithProfanity = async (
     if (value.trim() && enableProfanityCheck) {
         try {
             const response = await profanityCheck(value);
-            if (response.Terms && response.Terms.length > 0) {
+            if (response?.Terms && response.Terms.length > 0) {
                 // Clean the value by removing profanity terms
-                response.Terms.forEach((term: any) => {
+                response.Terms.forEach((term: ProfanityTerm) => {
                     // Escape special characters in terms to avoid regex issues
                     const escapedTerm = term.Term.replace(
                         /[.*+?^${}()|[\]\\]/g,
@@ -125,12 +121,16 @@ export const validateStepNameWithProfanity = async (
  * @param params - UpdateMetadataParams containing recordData, index, metaKey, and value
  * @returns Updated recordData array
  */
-export const updateStepMetadata = (params: UpdateMetadataParams): any[] => {
+export const updateStepMetadata = <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    params: UpdateMetadataParams<TStep>,
+): TStep[] => {
     const { recordData, index, metaKey, value } = params;
     const updatedRecordData = [...recordData];
 
     try {
-        const nodeData = getObjData(updatedRecordData[index].objectdata);
+        const nodeData = getObjData(updatedRecordData[index]?.objectdata);
 
         // Initialize meta object if it doesn't exist
         if (!nodeData.meta) {
@@ -160,14 +160,16 @@ export const updateStepMetadata = (params: UpdateMetadataParams): any[] => {
  * @param index - Index of the step to update
  * @returns Updated recordData array
  */
-export const toggleSkipDuringPlay = (
-    recordData: any[],
+export const toggleSkipDuringPlay = <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    recordData: TStep[],
     index: number,
-): any[] => {
+): TStep[] => {
     const updatedRecordData = [...recordData];
 
     try {
-        const nodeData = getObjData(updatedRecordData[index].objectdata);
+        const nodeData = getObjData(updatedRecordData[index]?.objectdata);
 
         if (!nodeData.meta) {
             nodeData.meta = {};
@@ -194,11 +196,16 @@ export const toggleSkipDuringPlay = (
  * @param index - Index of the step to update
  * @returns Updated recordData array
  */
-export const togglePersonalInfo = (recordData: any[], index: number): any[] => {
+export const togglePersonalInfo = <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    recordData: TStep[],
+    index: number,
+): TStep[] => {
     const updatedRecordData = [...recordData];
 
     try {
-        const nodeData = getObjData(updatedRecordData[index].objectdata);
+        const nodeData = getObjData(updatedRecordData[index]?.objectdata);
 
         if (!nodeData.meta) {
             nodeData.meta = {};
@@ -226,11 +233,13 @@ export const togglePersonalInfo = (recordData: any[], index: number): any[] => {
  * @param tooltip - Tooltip text to set
  * @returns ServiceResult with updated recordData
  */
-export const updateTooltipMetadata = (
-    recordData: any[],
+export const updateTooltipMetadata = <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    recordData: TStep[],
     index: number,
     tooltip: string,
-): ServiceResult<any[]> => {
+): ServiceResult<TStep[]> => {
     // Validate tooltip
     const validation = validateTooltip(tooltip);
     if (!validation.isValid) {
@@ -268,11 +277,13 @@ export const updateTooltipMetadata = (
  * @param time - Delay time in milliseconds
  * @returns ServiceResult with updated recordData
  */
-export const updateDelayTimeMetadata = (
-    recordData: any[],
+export const updateDelayTimeMetadata = <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    recordData: TStep[],
     index: number,
     time: number | string,
-): ServiceResult<any[]> => {
+): ServiceResult<TStep[]> => {
     // Validate delay time
     const validation = validateDelayTime(time);
     if (!validation.isValid) {
@@ -313,12 +324,14 @@ export const updateDelayTimeMetadata = (
  * @param value - The metadata value
  * @returns Updated recordData array
  */
-export const updateCustomMetadata = (
-    recordData: any[],
+export const updateCustomMetadata = <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    recordData: TStep[],
     index: number,
     metaKey: string,
-    value: any,
-): any[] => {
+    value: unknown,
+): TStep[] => {
     return updateStepMetadata({
         recordData,
         index,
@@ -335,20 +348,22 @@ export const updateCustomMetadata = (
  * @param type - The type to set ('Link' or 'Highlight' or full element object string)
  * @returns Updated recordData array
  */
-export const updateStepType = (
-    recordData: any[],
+export const updateStepType = <TStep extends StepRecordInput = UserClickNode>(
+    recordData: TStep[],
     index: number,
     type: string,
-): any[] => {
+): TStep[] => {
     const updatedRecordData = [...recordData];
     try {
-        const nodeData = getObjData(updatedRecordData[index].objectdata);
+        const nodeData = getObjData(updatedRecordData[index]?.objectdata);
         if (!nodeData.meta) nodeData.meta = {};
 
         // Check if type is a JSON string (for full element selection)
         if (type.startsWith('{') && type.endsWith('}')) {
             try {
-                const selectedElement = JSON.parse(type);
+                const selectedElement = JSON.parse(
+                    type,
+                ) as RecordedElementSelection;
                 if (selectedElement.inputElement !== '') {
                     nodeData.meta.selectedElement = selectedElement;
                 }
@@ -386,9 +401,11 @@ export const updateStepType = (
  * @param params - SaveStepParams containing all necessary data
  * @returns Promise<ServiceResult> with operation result
  */
-export const saveStepChanges = async (
-    params: SaveStepParams,
-): Promise<ServiceResult> => {
+export const saveStepChanges = async <
+    TStep extends StepRecordInput = UserClickNode,
+>(
+    params: SaveStepParams<TStep>,
+): Promise<ServiceResult<TStep[]>> => {
     const {
         recordData,
         index,
@@ -406,7 +423,10 @@ export const saveStepChanges = async (
         const updatedRecordData = [...recordData];
 
         // Update the node's objectdata to include the new name
-        const nodeData = getObjData(updatedRecordData[index].objectdata);
+        const nodeData = getObjData(updatedRecordData[index]?.objectdata);
+        if (!nodeData.meta) {
+            nodeData.meta = {};
+        }
 
         nodeData.meta.displayText = stepEditValue;
 
@@ -461,11 +481,11 @@ export const saveStepChanges = async (
  * @param stepName - New step name
  * @returns Updated recordData array
  */
-export const updateStepName = (
-    recordData: any[],
+export const updateStepName = <TStep extends StepRecordInput = UserClickNode>(
+    recordData: TStep[],
     index: number,
     stepName: string,
-): any[] => {
+): TStep[] => {
     return updateStepMetadata({
         recordData,
         index,

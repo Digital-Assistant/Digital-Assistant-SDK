@@ -1,5 +1,4 @@
 import { checkNodeValues } from '../checkNodeValues';
-import { specialNodes } from '../../specialNodes';
 
 // Mock the specialNodes configuration
 jest.mock('../../specialNodes', () => ({

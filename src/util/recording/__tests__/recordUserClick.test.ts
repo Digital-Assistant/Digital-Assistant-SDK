@@ -8,11 +8,10 @@ import { saveClickData } from '../saveClickData';
 import { checkNodeValues } from '../../node/checkNodeValues';
 import { mapClickedElementToHtmlFormElement } from '../mapClickedElementToHtmlFormElement';
 import { addNotification } from '../../notification/addNotification';
-import { translate } from '../../translate/translation';
 import { UDAErrorLogger } from '../../error/';
 import { StorageUtil } from '../../storage';
 import { clickableElementExists } from '../../node';
-import { store, setRecSequenceData } from '../../../store';
+import { store } from '../../../store';
 
 jest.mock('../../../config', () => ({
     CONFIG: {

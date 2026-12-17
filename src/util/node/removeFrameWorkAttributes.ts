@@ -4,6 +4,46 @@
  */
 import { FrameWorkAttributesConfig } from './FrameWorkAttributesConfig';
 
+type MutableRecord = Record<string, unknown>;
+
+const stripFrameworkDomProperties = (target: MutableRecord): void => {
+    for (const frameWorkConfig of FrameWorkAttributesConfig) {
+        for (const ignoreProperty of frameWorkConfig.list.domProperties) {
+            if (Object.prototype.hasOwnProperty.call(target, ignoreProperty)) {
+                delete target[ignoreProperty];
+            }
+        }
+
+        for (const prefix of frameWorkConfig.list.domPropertiesStartsWith) {
+            for (const key in target) {
+                if (!Object.prototype.hasOwnProperty.call(target, key))
+                    continue;
+                if (key.indexOf(prefix) === 0) {
+                    delete target[key];
+                }
+            }
+        }
+    }
+};
+
+const stripFrameworkAttributesFromElement = (
+    element: Element,
+    configuredAttributes: string[],
+): void => {
+    const attrs = Array.from(element.attributes ?? []);
+    for (const attribute of attrs) {
+        const name = (attribute as Attr | undefined)?.name ?? String(attribute);
+        if (
+            configuredAttributes.indexOf(name) !== -1 ||
+            (typeof name === 'string' && name.toLowerCase().startsWith('data-'))
+        ) {
+            if (typeof element.removeAttribute === 'function') {
+                element.removeAttribute(name);
+            }
+        }
+    }
+};
+
 /**
  * Creates a deep clone of a DOM node and removes framework-specific attributes and properties from it.
  * This function iterates through a configuration of framework-specific identifiers and cleans the node
@@ -12,93 +52,43 @@ import { FrameWorkAttributesConfig } from './FrameWorkAttributesConfig';
  * @param node The DOM node to be cleaned.
  * @returns A deep clone of the node with framework-specific attributes and properties removed.
  */
-export const removeFrameWorkAttributes = (node: any) => {
+export const removeFrameWorkAttributes = <T extends Node = HTMLElement>(
+    node: T,
+): T => {
     // Create a deep clone of the node to avoid modifying the original DOM element.
     // If cloneNode is not available, it uses the node itself (less safe).
-    const copiedNode: any =
-        typeof node?.cloneNode === 'function' ? node.cloneNode(true) : node;
+    const copiedNode = (
+        typeof node?.cloneNode === 'function' ? node.cloneNode(true) : node
+    ) as T;
 
-    // Iterate over the framework configurations (e.g., for Angular, React).
+    if (copiedNode && typeof copiedNode === 'object') {
+        stripFrameworkDomProperties(copiedNode as unknown as MutableRecord);
+    }
+
+    const element = copiedNode as unknown as Element;
+
     for (const frameWorkConfig of FrameWorkAttributesConfig) {
-        // Remove DOM node properties that have an exact match in the configuration.
-        for (const ignoreProperty of frameWorkConfig.list.domProperties) {
-            if (
-                Object.prototype.hasOwnProperty.call(copiedNode, ignoreProperty)
-            ) {
-                // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-                // @ts-ignore
-                delete copiedNode[ignoreProperty];
-            }
-        }
-
-        // Remove DOM node properties that start with specified prefixes (e.g., '__react').
-        for (const prefix of frameWorkConfig.list.domPropertiesStartsWith) {
-            for (const key in copiedNode) {
-                if (!Object.prototype.hasOwnProperty.call(copiedNode, key))
-                    continue;
-                if (key.indexOf(prefix) === 0) {
-                    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-                    // @ts-ignore
-                    delete copiedNode[key];
-                }
-            }
-        }
-
-        // Remove attributes defined directly on the element itself.
-        const attrList: Attr[] = Array.from(
-            (copiedNode?.attributes ?? []) as any,
+        stripFrameworkAttributesFromElement(
+            element,
+            frameWorkConfig.list.attributes,
         );
-        for (const attribute of attrList) {
-            const name = (attribute as any)?.name ?? attribute;
-            // Remove attributes that match the configured list (e.g., 'ng-click').
-            if (frameWorkConfig.list.attributes.indexOf(name) !== -1) {
-                if (typeof copiedNode?.removeAttribute === 'function') {
-                    copiedNode.removeAttribute(name);
-                }
-            }
-            // Also, remove any 'data-*' attributes, which are commonly used by frameworks and libraries.
-            if (
-                typeof name === 'string' &&
-                name.toLowerCase().startsWith('data-')
-            ) {
-                if (typeof copiedNode?.removeAttribute === 'function') {
-                    copiedNode.removeAttribute(name);
-                }
-            }
-        }
 
-        // Remove configured attributes from all descendant elements.
-        for (const removeAttrib of frameWorkConfig.list.attributes) {
-            if (typeof copiedNode?.querySelectorAll === 'function') {
-                copiedNode
+        if (typeof element?.querySelectorAll === 'function') {
+            for (const removeAttrib of frameWorkConfig.list.attributes) {
+                element
                     .querySelectorAll('[' + removeAttrib + ']')
-                    .forEach((element: any) => {
-                        if (typeof element?.removeAttribute === 'function') {
-                            element.removeAttribute(removeAttrib);
+                    .forEach((descendant) => {
+                        if (typeof descendant?.removeAttribute === 'function') {
+                            descendant.removeAttribute(removeAttrib);
                         }
                     });
             }
-        }
 
-        // Also, remove 'data-*' attributes from all descendant elements.
-        if (typeof copiedNode?.querySelectorAll === 'function') {
-            copiedNode.querySelectorAll('*').forEach((el: any) => {
-                const attrs: Attr[] = Array.from((el?.attributes ?? []) as any);
-                for (const a of attrs) {
-                    const n = (a as any)?.name ?? a;
-                    if (
-                        typeof n === 'string' &&
-                        n.toLowerCase().startsWith('data-')
-                    ) {
-                        if (typeof el?.removeAttribute === 'function') {
-                            el.removeAttribute(n);
-                        }
-                    }
-                }
+            element.querySelectorAll('*').forEach((descendant) => {
+                stripFrameworkAttributesFromElement(descendant, []);
             });
         }
     }
 
-    // Return the cleaned node.
     return copiedNode;
 };

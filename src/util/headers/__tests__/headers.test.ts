@@ -3,14 +3,10 @@ import * as AddToClickObjectModule from '../addToClickObject';
 
 describe('initializeClickTracking', () => {
     const originalAddEventListener = EventTarget.prototype.addEventListener;
-    let addEventListenerSpy: jest.SpyInstance;
     let addToClickObjectsSpy: jest.SpyInstance;
 
     beforeEach(() => {
-        addEventListenerSpy = jest.spyOn(
-            EventTarget.prototype,
-            'addEventListener',
-        );
+        jest.spyOn(EventTarget.prototype, 'addEventListener');
         addToClickObjectsSpy = jest
             .spyOn(AddToClickObjectModule, 'AddToClickObjects')
             .mockImplementation(() => {});

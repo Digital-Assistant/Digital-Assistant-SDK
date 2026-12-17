@@ -49,7 +49,6 @@ export class DigitalAssistantCore {
     private unsubscribeCallback: (() => void) | null = null;
     private translateService: TranslateService;
     private errorLogger: ErrorLoggerService;
-    private lastRecordingRef: any = null;
 
     constructor(config: DigitalAssistantConfiguration) {
         UDAConsoleLogger.info('Digital Assistant SDK Core initialized', 3);
@@ -76,16 +75,16 @@ export class DigitalAssistantCore {
     }
 
     getState(): RootState {
-        return (store as any).getState();
+        return store.getState();
     }
 
-    dispatch(action: any): any {
+    dispatch(action: Parameters<AppDispatch>[0]): ReturnType<AppDispatch> {
         return store.dispatch(action);
     }
 
     subscribe(callback: (state: RootState) => void): () => void {
-        return (store as any).subscribe(() => {
-            callback((store as any).getState());
+        return store.subscribe(() => {
+            callback(store.getState());
         });
     }
 
@@ -97,7 +96,7 @@ export class DigitalAssistantCore {
     }
 
     getSliceState<T extends keyof RootState>(sliceName: T): RootState[T] {
-        return (store as any).getState()[sliceName];
+        return store.getState()[sliceName];
     }
 
     getApiClient() {

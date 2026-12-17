@@ -1,10 +1,11 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { loadFromStorage } from '../../util/storage/storageHelper';
+import type { SequenceList } from '../../models/RecordingModels';
 
 // Define the state interface for flow data
 export interface FlowState {
     searchKeyword: string;
-    searchResults: any[];
+    searchResults: SequenceList[];
     page: number;
     hasMorePages: boolean;
     reFetchSearch: string;
@@ -38,12 +39,15 @@ export const flowSlice = createSlice({
         setSearchKeyword: (state: FlowState, action: PayloadAction<string>) => {
             state.searchKeyword = action.payload;
         },
-        setSearchResults: (state: FlowState, action: PayloadAction<any[]>) => {
+        setSearchResults: (
+            state: FlowState,
+            action: PayloadAction<SequenceList[]>,
+        ) => {
             state.searchResults = action.payload;
         },
         appendSearchResults: (
             state: FlowState,
-            action: PayloadAction<any[]>,
+            action: PayloadAction<SequenceList[]>,
         ) => {
             state.searchResults = [...state.searchResults, ...action.payload];
         },
@@ -68,7 +72,8 @@ export const flowSlice = createSlice({
         ) => {
             state.recordSequenceDetailsVisibility = action.payload;
         },
-        resetFlowState: () => {
+        resetFlowState: (state: FlowState) => {
+            void state;
             return {
                 searchKeyword: '',
                 searchResults: [],

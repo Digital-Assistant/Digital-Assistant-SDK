@@ -64,7 +64,8 @@ export const editingSlice = createSlice({
         markValidationCompleted: (state: EditingStepState) => {
             state.validationCompleted = true;
         },
-        resetValidationState: () => {
+        resetValidationState: (state: EditingStepState) => {
+            void state;
             return {
                 recordingId: null,
                 editingStepId: null,

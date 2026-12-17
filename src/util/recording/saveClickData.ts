@@ -5,6 +5,29 @@ import { getNodeInfo, nodeConfig } from '../node';
 import { getAbsoluteOffsets } from '../node/getAbsoluteOffsets';
 import mapClickedElementToHtmlFormElement from './mapClickedElementToHtmlFormElement';
 import { UDAConsoleLogger, UDAErrorLogger } from '../error/error-log';
+import type {
+    RecordedObjectData,
+    RecordedStepMeta,
+    SerializedDomNode,
+} from '../../models/RecordedObjectData';
+import type { UserClickNode } from '../../models/RecordingModels';
+
+type MutableSerializedNode = SerializedDomNode & {
+    addedClickRecord?: unknown;
+    hasClick?: unknown;
+    udaIgnoreChildren?: unknown;
+    udaIgnoreClick?: unknown;
+};
+
+interface NodeInfoWithScreen {
+    screenSize: {
+        screen: {
+            width?: number;
+            height?: number;
+        };
+    };
+    [key: string]: unknown;
+}
 
 /**
  * Saves click data for a given node to be sent to a REST service.
@@ -17,55 +40,70 @@ import { UDAConsoleLogger, UDAErrorLogger } from '../error/error-log';
  * @returns A promise that resolves to the formatted click data object.
  * @throws Error if required parameters are missing.
  */
-export const saveClickData = async (node: any, text: string, meta: any) => {
+export interface SavedClickData extends UserClickNode {
+    domain: string;
+    urlpath: string;
+    clickednodename: string;
+    html5: number;
+    clickedpath: string;
+    objectdata: string;
+}
+
+export const saveClickData = async (
+    node: HTMLElement | null | undefined,
+    text: string,
+    meta: RecordedStepMeta | null | undefined,
+): Promise<SavedClickData | false> => {
     try {
         if (!node || !text || !meta) {
             throw new Error('Required parameters are missing');
         }
 
         // Process the node to get its JSON representation.
-        const objectData: any = await processNodeForClickData(node);
+        const objectData: RecordedObjectData =
+            await processNodeForClickData(node);
 
         // Assign the provided meta object to the processed node data.
         objectData.meta = meta;
 
+        const serializedNode = (objectData.node ?? {}) as MutableSerializedNode;
+        objectData.node = serializedNode;
+
         // Remove unwanted attributes that are internal to the recording process.
-        delete objectData.node.addedClickRecord;
-        delete objectData.node.hasClick;
-        delete objectData.node.udaIgnoreChildren;
-        delete objectData.node.udaIgnoreClick;
+        delete serializedNode.addedClickRecord;
+        delete serializedNode.hasClick;
+        delete serializedNode.udaIgnoreChildren;
+        delete serializedNode.udaIgnoreClick;
 
         // Handle special nodes by assigning a custom display text if configured.
+        const lowerNodeName = node.nodeName.toLowerCase();
+        const customSpecialNames =
+            nodeConfig.customNameForSpecialNodes as Record<string, string>;
         if (
-            inArray(
-                node.nodeName.toLowerCase(),
-                nodeConfig.ignoreNodesFromIndexing,
-            ) &&
-            nodeConfig.customNameForSpecialNodes.hasOwnProperty(
-                node.nodeName.toLowerCase(),
+            inArray(lowerNodeName, nodeConfig.ignoreNodesFromIndexing) &&
+            Object.prototype.hasOwnProperty.call(
+                customSpecialNames,
+                lowerNodeName,
             )
         ) {
-            // @ts-ignore
-            objectData.meta.displayText =
-                nodeConfig.customNameForSpecialNodes[
-                    node.nodeName.toLowerCase()
-                ];
+            objectData.meta.displayText = customSpecialNames[lowerNodeName];
         }
 
         // Set additional properties like outerHTML if not already present.
-        if (!objectData.node.outerHTML) {
-            objectData.node.outerHTML = node.outerHTML;
+        if (!serializedNode.outerHTML) {
+            serializedNode.outerHTML = node.outerHTML;
         }
 
         // Get absolute offsets and node information for accurate positioning.
         objectData.offset = getAbsoluteOffsets(node);
-        objectData.node.nodeInfo = getNodeInfo(node);
+        const nodeInfo = getNodeInfo(node) as unknown as NodeInfoWithScreen;
+        serializedNode.nodeInfo = nodeInfo;
 
         // Check for valid screen size information; if missing, return false to prevent saving incomplete data.
         if (
-            objectData.node.nodeInfo &&
-            (!objectData.node.nodeInfo.screenSize.screen.width ||
-                !objectData.node.nodeInfo.screenSize.screen.height)
+            nodeInfo &&
+            (!nodeInfo.screenSize.screen.width ||
+                !nodeInfo.screenSize.screen.height)
         ) {
             return false;
         }
@@ -73,12 +111,11 @@ export const saveClickData = async (node: any, text: string, meta: any) => {
         // If node type detection is enabled, map the clicked element to an HTML form element type.
         const { enableNodeTypeChangeSelection } = CONFIG;
         if (enableNodeTypeChangeSelection) {
-            objectData.meta.systemDetected =
-                mapClickedElementToHtmlFormElement(node);
+            const systemDetected = mapClickedElementToHtmlFormElement(node);
+            objectData.meta.systemDetected = systemDetected;
             // If a specific input element type is detected (not 'others'), set it as the selected element.
-            if (objectData.meta.systemDetected.inputElement !== 'others') {
-                objectData.meta.selectedElement =
-                    objectData.meta.systemDetected;
+            if (systemDetected.inputElement !== 'others') {
+                objectData.meta.selectedElement = systemDetected;
             }
         }
 
@@ -97,9 +134,10 @@ export const saveClickData = async (node: any, text: string, meta: any) => {
             clickedpath: '', // Legacy field, typically empty.
             objectdata: jsonString,
         };
-    } catch (error: any) {
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
         // Log any errors that occur during the process.
-        UDAErrorLogger.error(`Error in saveClickData: ${error.message}`, error);
+        UDAErrorLogger.error(`Error in saveClickData: ${message}`, error);
         throw error; // Re-throw the error to indicate failure.
     }
 };

@@ -46,10 +46,7 @@ export const matchNode = async (recordedNode: any) => {
     const originalNode = getObjData(recordedNode?.node?.objectdata);
 
     // If the recorded node is marked to be skipped during playback, proceed to the next node.
-    if (
-        originalNode.meta.hasOwnProperty('skipDuringPlay') &&
-        originalNode.meta.skipDuringPlay
-    ) {
+    if (originalNode.meta?.skipDuringPlay) {
         playNextNode();
         return true;
     }
@@ -57,18 +54,24 @@ export const matchNode = async (recordedNode: any) => {
     // If slow replay is enabled and a `slowPlaybackTime` is specified, introduce a delay.
     if (
         getRuntimeConfig().enableSlowReplay &&
-        originalNode.hasOwnProperty('meta') &&
-        originalNode.meta.hasOwnProperty('slowPlaybackTime') &&
-        parseInt(originalNode.meta.slowPlaybackTime) > 0
+        originalNode.meta &&
+        originalNode.meta.slowPlaybackTime !== undefined &&
+        parseInt(String(originalNode.meta.slowPlaybackTime), 10) > 0
     ) {
-        await delay(parseInt(originalNode.meta.slowPlaybackTime) * 1000);
+        await delay(
+            parseInt(String(originalNode.meta.slowPlaybackTime), 10) * 1000,
+        );
     }
 
-    let clickObjects: any = [];
+    let clickObjects:
+        | HTMLCollectionOf<Element>
+        | NodeListOf<Element>
+        | never[] = [];
     const originalElement = originalNode?.node;
 
     // Attempt to find elements by class name if the original element is a common tag (span, div).
     if (
+        originalElement?.nodeName &&
         nodeConfig.commonTags.includes(
             originalElement.nodeName.toLowerCase(),
         ) &&
@@ -91,7 +94,7 @@ export const matchNode = async (recordedNode: any) => {
     }
 
     // If no elements were found by class, fall back to finding all elements by tag name.
-    if (clickObjects.length === 0) {
+    if (clickObjects.length === 0 && originalElement?.nodeName) {
         clickObjects = document.getElementsByTagName(originalElement.nodeName);
     }
 
@@ -104,12 +107,15 @@ export const matchNode = async (recordedNode: any) => {
         const compareElement = clickObjects[i];
         // Only compare elements with the same node name.
         if (
+            originalElement?.nodeName &&
             compareElement.nodeName.toLowerCase() ===
-            originalElement.nodeName.toLowerCase()
+                originalElement.nodeName.toLowerCase()
         ) {
             // If the original recorded element had offset information, try to find an exact match by coordinates.
             if (originalElement.offset) {
-                const _offsets = getAbsoluteOffsets(compareElement);
+                const _offsets = getAbsoluteOffsets(
+                    compareElement as HTMLElement,
+                );
                 if (
                     _offsets.x == originalElement.offset.x &&
                     _offsets.y == originalElement.offset.y

@@ -13,7 +13,7 @@ import { addNotification } from '../notification/addNotification';
 import { StorageUtil } from '../storage';
 import { translate } from '../translate/translation';
 import mapClickedElementToHtmlFormElement from '../recording/mapClickedElementToHtmlFormElement';
-import { saveClickData } from './saveClickData';
+import { saveClickData, type SavedClickData } from './saveClickData';
 
 const SPECIAL_DISPLAY_TEXTS: ReadonlyArray<readonly [string, string]> = [
     ['textEditors', 'Text Editor'],
@@ -92,7 +92,7 @@ const buildClickMetadata = (
     addIsPersonal: boolean,
 ): { text: string; meta: Record<string, unknown> } => {
     const meta: Record<string, unknown> = {};
-    let text: string = getClickedInputLabels(recordingNode);
+    let text: string = getClickedInputLabels(recordingNode) || '';
 
     if (addIsPersonal) {
         meta.isPersonal = true;
@@ -127,7 +127,7 @@ const buildClickMetadata = (
 const persistRecordedClick = (
     node: HTMLElement,
     recordingNode: HTMLElement,
-    resp: unknown,
+    resp: SavedClickData,
 ): void => {
     if (!window.udanSelectedNodes) {
         window.udanSelectedNodes = [];
@@ -176,8 +176,12 @@ const persistRecordedClick = (
  * @param event The event object associated with the click.
  * @returns A boolean indicating whether the click was processed (`true`) or ignored (`false`).
  */
-export const recordUserClick = async (node: any, event: any) => {
-    const target = shouldRecordClick(node, event);
+export const recordUserClick = async (
+    node: EventTarget | HTMLElement | null | undefined,
+    event: Event | { isTrusted?: boolean },
+) => {
+    const htmlNode = node as HTMLElement | null | undefined;
+    const target = shouldRecordClick(htmlNode, event);
     if (!target) {
         return false;
     }
@@ -186,7 +190,7 @@ export const recordUserClick = async (node: any, event: any) => {
     window.clickedNode = recordingNode;
 
     const { text, meta } = buildClickMetadata(
-        node,
+        htmlNode as HTMLElement,
         recordingNode,
         addIsPersonal,
     );
@@ -194,7 +198,7 @@ export const recordUserClick = async (node: any, event: any) => {
     const resp = await saveClickData(recordingNode, text, meta);
 
     if (resp) {
-        persistRecordedClick(node, recordingNode, resp);
+        persistRecordedClick(htmlNode as HTMLElement, recordingNode, resp);
     } else {
         addNotification(
             translate('clickAddError'),
@@ -203,7 +207,7 @@ export const recordUserClick = async (node: any, event: any) => {
         );
         await UDAErrorLogger.error(
             'Unable to save record click ',
-            node.outerHTML,
+            htmlNode?.outerHTML,
         );
     }
 

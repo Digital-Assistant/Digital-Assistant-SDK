@@ -9,7 +9,7 @@ import { UDAConsoleLogger } from '../error';
  *
  * @param node The DOM element on which to simulate the hover event.
  */
-export const simulateHover = (node: any) => {
+export const simulateHover = (node: EventTarget | null | undefined) => {
     try {
         // Ensure the node is a valid DOM element with a `dispatchEvent` method.
         if (!node || typeof node.dispatchEvent !== 'function') return;
@@ -22,14 +22,25 @@ export const simulateHover = (node: any) => {
                 bubbles: true,
                 cancelable: true,
             });
-        } catch (_) {
+        } catch {
             // Fallback for older environments that do not support the `MouseEvent` constructor.
             try {
-                // @ts-ignore
-                event = document.createEvent('MouseEvent');
-                // @ts-ignore
-                event.initEvent('mouseover', true, true);
-            } catch (_) {
+                const legacyEvent = (
+                    document as Document & {
+                        createEvent: (type: string) => Event;
+                    }
+                ).createEvent('MouseEvent');
+                (
+                    legacyEvent as Event & {
+                        initEvent: (
+                            type: string,
+                            bubbles: boolean,
+                            cancelable: boolean,
+                        ) => void;
+                    }
+                ).initEvent('mouseover', true, true);
+                event = legacyEvent;
+            } catch {
                 // If event creation fails, set the event to null.
                 event = null;
             }
@@ -45,7 +56,7 @@ export const simulateHover = (node: any) => {
         } else {
             UDAConsoleLogger.info('hover not cancelled');
         }
-    } catch (_) {
+    } catch {
         // Swallow any errors to ensure resilience in both production and test environments.
     }
 };

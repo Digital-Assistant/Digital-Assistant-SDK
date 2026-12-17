@@ -5,17 +5,21 @@
  * @param array The array to search within.
  * @returns `true` if the element is found in the array, otherwise `false`.
  */
-export const inArray = (elem: any, array: any): boolean => {
+export const inArray = (
+    elem: unknown,
+    array: readonly unknown[] | unknown,
+): boolean => {
     try {
         // Prefer the native `includes` method if available for simplicity and readability.
-        if (typeof array?.includes === 'function') {
+        if (Array.isArray(array)) {
             return array.includes(elem);
         }
 
+        const arrayLike = array as ArrayLike<unknown> | null | undefined;
         // Fallback for environments without `Array.prototype.includes`.
         // This also handles cases where `array` might be null or undefined.
-        for (let i = 0, length = array?.length; i < length; i++) {
-            if (array[i] === elem) {
+        for (let i = 0, length = arrayLike?.length ?? 0; i < length; i++) {
+            if (arrayLike && arrayLike[i] === elem) {
                 return true;
             }
         }

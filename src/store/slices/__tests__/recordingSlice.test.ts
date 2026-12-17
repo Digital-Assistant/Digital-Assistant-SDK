@@ -195,7 +195,7 @@ describe('recordingSlice', () => {
                 unknownProperty: 'value', // Extra property
             };
 
-            const { reducer } = getFreshSliceModule(malformedState);
+            getFreshSliceModule(malformedState);
             const store = {
                 getState: () => ({ recording: defaultRecordingState }),
                 dispatch: jest.fn(),
@@ -220,7 +220,7 @@ describe('recordingSlice', () => {
         });
 
         it('handles errors during state loading from storage gracefully', async () => {
-            const { reducer } = getFreshSliceModule(null, true); // Pass true to throwErrorOnLoad
+            getFreshSliceModule(null, true); // Pass true to throwErrorOnLoad
             const store = {
                 getState: () => ({ recording: defaultRecordingState }),
                 dispatch: jest.fn(),
