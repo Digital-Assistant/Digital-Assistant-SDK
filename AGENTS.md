@@ -96,6 +96,7 @@ Known hotspots (high fan-in — treat changes here as risky): `store/slices/edit
 - **domjson patch**: after `npm install`, the `prepare` script rewrites `node_modules/domjson` in place. Re-running install without the patch breaks DOM snapshotting.
 - **ESM-only deps**: `parse-domain` and `winston` are mocked in `test/setup.ts` because they break Jest's CommonJS runtime — keep those mocks intact when touching tests.
 - **`dist/` is untracked**: build output is gitignored and generated in CI (`npm run build`); never commit it. Rebuild locally to verify the bundle compiles.
+- **Three distribution channels & long-lived compatibility** (workspace [ADR 0003](https://github.com/Digital-Assistant/udan-workspace/blob/dev/docs/adr/0003-distribution-channels-and-release-decoupling.md), Server [`client-contract.md`](https://github.com/Digital-Assistant/Digital-Assistant-Server/blob/dev/docs/api/client-contract.md)): the SDK reaches users (1) embedded in the Client browser extension (days to weeks of per-store rollout lag across Chrome and planned Firefox/Edge/Safari stores), (2) embedded in the UDAN-hosted Client `<script>` bundle (host pages load the latest built Client, updating all host pages at once), and (3) pinned directly from npm by host apps (**indefinitely** — UDAN cannot force upgrades). Treat both the public npm API and Server wire behavior as long-lived contracts under the written support window; follow tolerant-reader rules on Server responses.
 
 ## 8. Security
 
