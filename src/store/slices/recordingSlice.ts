@@ -68,17 +68,16 @@ export const initializeRecordingState = createAsyncThunk(
     'recording/initialize',
     async () => {
         try {
-            const serializedState: any = await StorageUtil.get(
+            const rawState: any = await StorageUtil.get(
                 CONFIG.RECORDING_SEQUENCE_REDUX,
-                false,
+                true,
             );
-            if (
-                serializedState === null ||
-                typeof serializedState === 'undefined'
-            ) {
+            if (rawState === null || typeof rawState === 'undefined') {
                 return { ...defaultRecordingState };
             }
-            return coerceRecordingState(serializedState);
+            const parsedState =
+                typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
+            return coerceRecordingState(parsedState);
         } catch (err) {
             console.error('Error loading recording state from storage:', err);
             return { ...defaultRecordingState };

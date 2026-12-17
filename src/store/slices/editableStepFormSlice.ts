@@ -1,8 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import {
-    loadFromStorage,
-    saveToStorage,
-} from '../../util/storage/storageHelper';
+import { loadFromStorage } from '../../util/storage/storageHelper';
 
 /**
  * TypeScript Interfaces for EditableStepForm State
@@ -84,13 +81,6 @@ const getInitialState = (): EditableStepFormState => ({
  */
 const loadStateFromStorage = (): EditableStepFormState => {
     return loadFromStorage('editableStepFormState', getInitialState());
-};
-
-/**
- * Save state to storage (works in service workers and web)
- */
-const saveStateToStorage = (state: EditableStepFormState) => {
-    saveToStorage('editableStepFormState', state);
 };
 
 /**
@@ -195,7 +185,6 @@ export const editableStepFormSlice = createSlice({
                 recordingId: recordingId || null,
             };
 
-            saveStateToStorage(newState);
             return newState;
         },
 
@@ -241,8 +230,6 @@ export const editableStepFormSlice = createSlice({
             state.formFields.slowPlaybackTime = (
                 objectData?.meta?.slowPlaybackTime || ''
             ).toString();
-
-            saveStateToStorage(state);
         },
 
         /**
@@ -256,7 +243,6 @@ export const editableStepFormSlice = createSlice({
             // Changes to draft imply validation is now required
             state.editingWorkflow.validationRequired = true;
             state.editingWorkflow.validationCompleted = false;
-            saveStateToStorage(state);
         },
 
         /**
@@ -269,7 +255,6 @@ export const editableStepFormSlice = createSlice({
             state.editingWorkflow.validationRequired = true;
             state.editingWorkflow.validationInProgress = true;
             state.editingWorkflow.validationCompleted = false;
-            saveStateToStorage(state);
         },
 
         /**
@@ -279,7 +264,6 @@ export const editableStepFormSlice = createSlice({
             state.editingWorkflow.validationCompleted = true;
             state.editingWorkflow.validationInProgress = false;
             state.editingWorkflow.validationRequired = false;
-            saveStateToStorage(state);
         },
 
         /**
@@ -296,16 +280,13 @@ export const editableStepFormSlice = createSlice({
                 validationInProgress: false,
             };
             state.currentEditingIndex = null;
-            saveStateToStorage(state);
         },
 
         /**
          * Reset form to initial state
          */
-        resetForm: (state: EditableStepFormState) => {
-            const newState = getInitialState();
-            saveStateToStorage(newState);
-            return newState;
+        resetForm: () => {
+            return getInitialState();
         },
 
         /**
@@ -348,7 +329,6 @@ export const editableStepFormSlice = createSlice({
                     }
                 }
             }
-            saveStateToStorage(state);
         },
 
         /**
@@ -359,7 +339,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<string>,
         ) => {
             state.formFields.tooltip = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -370,7 +349,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<string>,
         ) => {
             state.formFields.slowPlaybackTime = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -382,7 +360,6 @@ export const editableStepFormSlice = createSlice({
         ) => {
             const { key, value } = action.payload;
             state.formFields.customMetadata[key] = value;
-            saveStateToStorage(state);
         },
 
         /**
@@ -393,7 +370,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<string>,
         ) => {
             delete state.formFields.customMetadata[action.payload];
-            saveStateToStorage(state);
         },
 
         /**
@@ -404,7 +380,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.errors.stepProfanityError = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -415,7 +390,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.errors.stepInputError = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -426,7 +400,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.errors.tooltipError = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -437,7 +410,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.errors.slowPlaybackTimeError = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -448,7 +420,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.uiState.disableTooltipSubmitBtn = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -459,7 +430,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<boolean>,
         ) => {
             state.uiState.isMounted = action.payload;
-            saveStateToStorage(state);
         },
 
         /**
@@ -470,7 +440,6 @@ export const editableStepFormSlice = createSlice({
             action: PayloadAction<Partial<FormErrors>>,
         ) => {
             state.errors = { ...state.errors, ...action.payload };
-            saveStateToStorage(state);
         },
     },
 });

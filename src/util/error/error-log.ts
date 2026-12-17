@@ -173,12 +173,22 @@ export const UDAErrorLogger = {
 
             try {
                 // Retrieve user authentication data from storage.
-                const UDAUserAuthData: any = await StorageUtil.get(
+                const rawAuthData: unknown = await StorageUtil.get(
                     CONFIG.USER_AUTH_DATA_KEY,
-                    false,
+                    true,
                 );
+                const UDAUserAuthData = (
+                    typeof rawAuthData === 'string'
+                        ? JSON.parse(rawAuthData)
+                        : rawAuthData
+                ) as {
+                    authData?: { id?: string | number };
+                    authdata?: { id?: string | number };
+                } | null;
                 // Get the user ID from the authentication data.
-                const userId = UDAUserAuthData?.authdata?.id;
+                const userId =
+                    UDAUserAuthData?.authData?.id ??
+                    UDAUserAuthData?.authdata?.id;
                 // Prepend the user ID to the message if it exists.
                 if (userId) {
                     finalMessage =

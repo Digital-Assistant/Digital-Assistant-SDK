@@ -33,7 +33,7 @@ describe('UDAErrorLogger', () => {
 
         // 7. Set up the default mock for StorageUtil for our tests.
         (StorageUtil.get as jest.Mock).mockResolvedValue({
-            authdata: { id: 'test-user-123' },
+            authData: { id: 'test-user-123' },
         });
     });
 
@@ -42,10 +42,43 @@ describe('UDAErrorLogger', () => {
         await UDAErrorLogger.error(errorMessage);
 
         // Assert that our mocks were called correctly
+        expect(StorageUtil.get).toHaveBeenCalledWith('udaUserData', true);
         expect(mockCreateLogger).toHaveBeenCalledTimes(1);
         expect(mockError).toHaveBeenCalledTimes(1); // Check the 'error' method
         const expectedMessage = 'UserID: test-user-123 Error: ' + errorMessage;
         expect(mockError).toHaveBeenCalledWith(expectedMessage);
+    });
+
+    it('should support legacy lowercase authdata fallback', async () => {
+        (StorageUtil.get as jest.Mock).mockResolvedValue({
+            authdata: { id: 'legacy-user-456' },
+        });
+
+        await UDAErrorLogger.error('Legacy auth error');
+
+        expect(mockError).toHaveBeenCalledWith(
+            'UserID: legacy-user-456 Error: Legacy auth error',
+        );
+    });
+
+    it('should parse a JSON string returned by StorageUtil.get', async () => {
+        (StorageUtil.get as jest.Mock).mockResolvedValue(
+            JSON.stringify({ authData: { id: 'string-user-789' } }),
+        );
+
+        await UDAErrorLogger.error('String auth error');
+
+        expect(mockError).toHaveBeenCalledWith(
+            'UserID: string-user-789 Error: String auth error',
+        );
+    });
+
+    it('should fall back gracefully when StorageUtil.get returns malformed JSON string', async () => {
+        (StorageUtil.get as jest.Mock).mockResolvedValue('{invalid-json');
+
+        await UDAErrorLogger.error('Malformed auth string');
+
+        expect(mockError).toHaveBeenCalledWith('Error: Malformed auth string');
     });
 
     it('should handle cases where user data is not available', async () => {
@@ -165,6 +198,69 @@ describe('UDAErrorLogger', () => {
             expect(resolveLogTransportOptions()?.host).toBe(
                 'token.test.example.com',
             );
+        });
+    });
+
+    describe('real StorageUtil JSON round-trip', () => {
+        afterEach(() => {
+            window.localStorage.clear();
+            jest.dontMock('../../storage');
+            jest.resetModules();
+        });
+
+        it('attaches UserID from real JSON-serialized authData in localStorage', async () => {
+            jest.resetModules();
+            jest.doMock('../../storage', () =>
+                jest.requireActual('../../storage'),
+            );
+            const freshWinston = await import('winston');
+            (freshWinston.createLogger as jest.Mock).mockReturnValue({
+                error: mockError,
+                log: mockLog,
+            });
+            const { StorageUtil: RealStorageUtil } =
+                await import('../../storage');
+            const { CONFIG } = await import('../../../config');
+            const { UDAErrorLogger: RealLogger } = await import('../error-log');
+
+            await RealStorageUtil.add(
+                { authData: { id: 'real-user-1' } },
+                CONFIG.USER_AUTH_DATA_KEY,
+                true,
+            );
+
+            await RealLogger.error('real storage test');
+            expect(mockError).toHaveBeenCalledWith(
+                'UserID: real-user-1 Error: real storage test',
+            );
+        });
+
+        it('logs without UserID when localStorage contains malformed JSON', async () => {
+            const consoleErrorSpy = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+            jest.resetModules();
+            jest.doMock('../../storage', () =>
+                jest.requireActual('../../storage'),
+            );
+            const freshWinston = await import('winston');
+            (freshWinston.createLogger as jest.Mock).mockReturnValue({
+                error: mockError,
+                log: mockLog,
+            });
+            const { CONFIG } = await import('../../../config');
+            const { UDAErrorLogger: RealLogger } = await import('../error-log');
+
+            window.localStorage.setItem(
+                CONFIG.USER_AUTH_DATA_KEY,
+                '{corrupt-json',
+            );
+
+            await RealLogger.error('corrupt storage test');
+            expect(mockError).toHaveBeenCalledWith(
+                'Error: corrupt storage test',
+            );
+            consoleErrorSpy.mockRestore();
         });
     });
 });

@@ -57,6 +57,7 @@ describe('flowSlice', () => {
         jest.resetModules(); // Clear module cache
         localStorageMock.clear(); // Clear localStorage mock state
         localStorageMock.getItem.mockClear();
+        localStorageMock.setItem.mockClear();
         consoleErrorSpy.mockClear();
 
         if (throwErrorOnLoad) {
@@ -132,19 +133,12 @@ describe('flowSlice', () => {
         );
     });
 
-    it('should handle localStorage errors gracefully when saving state', () => {
-        localStorageMock.setItem.mockImplementation(() => {
-            throw new Error('localStorage write error');
-        });
+    it('should keep reducers pure without calling localStorage.setItem directly', () => {
         const state = reducer(
             defaultInitialState,
             setSearchKeyword('new keyword'),
         );
-        expect(consoleErrorSpy).toHaveBeenCalledWith(
-            'Error saving flowState to storage:',
-            expect.any(Error),
-        );
-        // State should still be updated even if saving fails
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
         expect(state.searchKeyword).toBe('new keyword');
     });
 
@@ -154,10 +148,7 @@ describe('flowSlice', () => {
             setSearchKeyword('new keyword'),
         );
         expect(newState.searchKeyword).toBe('new keyword');
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle setSearchResults', () => {
@@ -167,10 +158,7 @@ describe('flowSlice', () => {
             setSearchResults(newResults),
         );
         expect(newState.searchResults).toEqual(newResults);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle appendSearchResults', () => {
@@ -188,56 +176,38 @@ describe('flowSlice', () => {
             ...currentResults,
             ...newResults,
         ]);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle setPage', () => {
         const newState = reducer(defaultInitialState, setPage(5));
         expect(newState.page).toBe(5);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle incrementPage', () => {
         const stateWithPage = { ...defaultInitialState, page: 2 };
         const newState = reducer(stateWithPage, incrementPage());
         expect(newState.page).toBe(3);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle setHasMorePages', () => {
         const newState = reducer(defaultInitialState, setHasMorePages(false));
         expect(newState.hasMorePages).toBe(false);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle setReFetchSearch', () => {
         const newState = reducer(defaultInitialState, setReFetchSearch('on'));
         expect(newState.reFetchSearch).toBe('on');
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle setShowSearch', () => {
         const newState = reducer(defaultInitialState, setShowSearch(false));
         expect(newState.showSearch).toBe(false);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle setRecordSequenceDetailsVisibility', () => {
@@ -246,10 +216,7 @@ describe('flowSlice', () => {
             setRecordSequenceDetailsVisibility(true),
         );
         expect(newState.recordSequenceDetailsVisibility).toBe(true);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(newState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 
     it('should handle resetFlowState', () => {
@@ -264,9 +231,6 @@ describe('flowSlice', () => {
         };
         const newState = reducer(currentState, resetFlowState());
         expect(newState).toEqual(defaultInitialState);
-        expect(localStorageMock.setItem).toHaveBeenCalledWith(
-            'flowState',
-            JSON.stringify(defaultInitialState),
-        );
+        expect(localStorageMock.setItem).not.toHaveBeenCalled();
     });
 });

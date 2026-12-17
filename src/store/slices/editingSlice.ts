@@ -1,10 +1,10 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import {
-    loadFromStorage,
-    saveToStorage,
-} from '../../util/storage/storageHelper';
+import { loadFromStorage } from '../../util/storage/storageHelper';
 
-// Define the state interface
+/**
+ * Define the state interface
+ * @deprecated Use `EditableStepFormState` from `./editableStepFormSlice` instead.
+ */
 export interface EditingStepState {
     recordingId: number | null; // Ensure type matches initial state
     editingStepId: number | null;
@@ -27,14 +27,13 @@ const loadStateFromStorage = (): EditingStepState => {
     return loadFromStorage('editingState', defaultState);
 };
 
-// Function to save state to storage (works in service workers and web)
-const saveStateToStorage = (state: EditingStepState) => {
-    saveToStorage('editingState', state);
-};
-
 // Initialize state from localStorage
 const initialState: EditingStepState = loadStateFromStorage();
 
+/**
+ * Legacy step-editing slice (not mounted in `store`).
+ * @deprecated Use `editableStepFormSlice` instead.
+ */
 export const editingSlice = createSlice({
     name: 'editing',
     initialState,
@@ -50,15 +49,6 @@ export const editingSlice = createSlice({
             state.recordingId = action.payload.recordingId;
             state.editingStepId = action.payload.editingStepId;
             state.editingStepOriginalData = action.payload.editingStepData;
-            // Save to localStorage after state update
-            saveStateToStorage({
-                ...state,
-                recordingId: action.payload.recordingId,
-                editingStepId: action.payload.editingStepId,
-                editingStepOriginalData: action.payload.editingStepData,
-                validationRequired: false,
-                validationCompleted: false,
-            });
         },
         cancelEditingStep: (state: EditingStepState) => {
             state.recordingId = null;
@@ -66,55 +56,38 @@ export const editingSlice = createSlice({
             state.validationRequired = false;
             state.validationCompleted = false;
             state.editingStepOriginalData = null;
-            // Save to localStorage after state update
-            saveStateToStorage({
-                ...state,
-                recordingId: null,
-                editingStepId: null,
-                validationRequired: false,
-                validationCompleted: false,
-                editingStepOriginalData: null,
-            });
         },
         startValidation: (state: EditingStepState) => {
             state.validationRequired = true;
             state.validationCompleted = false;
-            // Save to localStorage after state update
-            saveStateToStorage({
-                ...state,
-                validationRequired: true,
-                validationCompleted: false,
-            });
         },
         markValidationCompleted: (state: EditingStepState) => {
             state.validationCompleted = true;
-            // Save to localStorage after state update
-            saveStateToStorage({
-                ...state,
-                validationCompleted: true,
-            });
         },
-        resetValidationState: (state: EditingStepState) => {
-            const resetState = {
+        resetValidationState: () => {
+            return {
                 recordingId: null,
                 editingStepId: null,
                 validationRequired: false,
                 validationCompleted: false,
                 editingStepOriginalData: null,
             };
-            // Save reset state to localStorage
-            saveStateToStorage(resetState);
-            // Return the reset state
-            return resetState;
         },
     },
 });
 
 export const {
+    /** @deprecated Use `editableStepFormSlice` instead. */
     startValidation,
+    /** @deprecated Use `editableStepFormSlice` instead. */
     markValidationCompleted,
+    /** @deprecated Use `editableStepFormSlice` instead. */
     resetValidationState,
+    /** @deprecated Use `editableStepFormSlice` instead. */
     startEditingStep,
+    /** @deprecated Use `editableStepFormSlice` instead. */
     cancelEditingStep,
 } = editingSlice.actions;
+
+/** @deprecated Use `editableStepFormSlice` instead. */
 export default editingSlice.reducer;

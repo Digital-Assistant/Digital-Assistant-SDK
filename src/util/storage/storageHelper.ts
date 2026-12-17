@@ -64,35 +64,7 @@ async function loadAsync<T>(key: string, defaultValue: T): Promise<T> {
  */
 export function saveToStorage<T>(key: string, state: T): void {
     try {
-        const serializedState = JSON.stringify(state);
-
-        // Service worker context - use extension storage
-        if (isServiceWorker()) {
-            const browserAPI = getBrowserAPI();
-            if (browserAPI?.storage?.local?.set) {
-                // Save asynchronously (fire and forget)
-                const storageData: Record<string, string> = {};
-                storageData[key] = serializedState;
-                browserAPI.storage.local
-                    .set(storageData)
-                    ?.catch((err: Error) => {
-                        console.error(`Error saving ${key} to storage:`, err);
-                    });
-                return;
-            }
-        }
-
-        // Regular web context - use localStorage
-        // Access via window.localStorage to avoid warnings in service workers
-        if (typeof window !== 'undefined' && window.localStorage) {
-            window.localStorage.setItem(key, serializedState);
-            return;
-        }
-
-        // Fallback - use StorageUtil async (fire and forget)
-        StorageUtil.add(state, key, false).catch((err) => {
-            console.error(`Error saving ${key} to storage:`, err);
-        });
+        StorageUtil.setToStore(state, key, false);
     } catch (err) {
         console.error(`Error saving ${key} to storage:`, err);
     }
@@ -104,26 +76,7 @@ export function saveToStorage<T>(key: string, state: T): void {
  */
 export function removeFromStorage(key: string): void {
     try {
-        // Service worker context
-        if (isServiceWorker()) {
-            const browserAPI = getBrowserAPI();
-            if (browserAPI?.storage?.local?.remove) {
-                browserAPI.storage.local.remove([key])?.catch((err: Error) => {
-                    console.error(`Error removing ${key} from storage:`, err);
-                });
-                return;
-            }
-        }
-
-        // Regular web context
-        // Access via window.localStorage to avoid warnings in service workers
-        if (typeof window !== 'undefined' && window.localStorage) {
-            window.localStorage.removeItem(key);
-            return;
-        }
-
-        // Fallback
-        StorageUtil.remove(key).catch((err) => {
+        StorageUtil.remove(key)?.catch?.((err) => {
             console.error(`Error removing ${key} from storage:`, err);
         });
     } catch (err) {
