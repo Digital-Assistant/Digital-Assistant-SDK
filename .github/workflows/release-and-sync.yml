@@ -10,10 +10,14 @@ on:
 # No workflow-level permissions: each job asks for what it needs.
 permissions: {}
 
-# One release run at a time, and never cancel one halfway: a cancelled run could leave a
-# tag without its tarball or npm stage.
+# One run at a time per trigger, and never cancel one halfway: a cancelled run could leave
+# a tag without its tarball or npm stage. The group is per event (`push` for releases,
+# `workflow_dispatch` for prereleases), so releases and prereleases never share a queue.
+# GitHub keeps one running and one pending run per group, and a new pending run replaces
+# the older pending one; with a shared group a prerelease dispatch could cancel a pending
+# release of main.
 concurrency:
-  group: release-and-sync
+  group: release-and-sync-${{ github.event_name }}
   cancel-in-progress: false
 
 # PRs opened with GITHUB_TOKEN do not trigger workflows, so required checks never
