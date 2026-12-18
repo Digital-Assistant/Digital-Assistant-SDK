@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main # Releases only happen when code is merged into main
+  # Manual prerelease of `dev` to npm (tag `dev`); refused from any other ref.
+  workflow_dispatch:
 
 # No workflow-level permissions: each job asks for what it needs.
 permissions: {}
@@ -24,10 +26,18 @@ concurrency:
 # same tarball is attached to the GitHub release (`attach`) and staged on npm
 # with the dist-tag `next` (`publish`). After a Client TEST pass, a maintainer
 # moves `latest` to it (RELEASE_PROCESS.md, "Promotion and rollback").
+#
+# Two paths, by trigger:
+# - push to main: Release Please, back-merge, pack, attach and publish (tag `next`).
+# - workflow_dispatch from dev: `prerelease-pack` and `prerelease-publish` only. They
+#   pack <next-minor>-dev.<run_number>.<sha7> (no commit, no tag, no GitHub release)
+#   and stage it on npm with the dist-tag `dev`, for Client TEST only. Every job of
+#   the main path is skipped on dispatch.
 
 jobs:
   release-please:
     name: Release Please
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}
@@ -317,4 +327,184 @@ jobs:
             echo "1. Approve the staged version on npmjs.com (or \`npm stage approve\`)."
             echo "2. Build the Client against \`@udan/digital-assistant-sdk@$VERSION\` and deploy it to TEST."
             echo "3. After the TEST pass: \`npm dist-tag add @udan/digital-assistant-sdk@$VERSION latest\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Prerelease path (workflow_dispatch from dev only). Builds and packs the dispatched
+  # commit once as <next-minor>-dev.<run_number>.<sha7>; nothing is committed or tagged.
+  # Same build, checks and tarball checks as `pack`.
+  prerelease-pack:
+    name: Pack prerelease (dev)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Refuse any ref except dev
+        if: github.ref != 'refs/heads/dev'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "::error::The prerelease runs only from refs/heads/dev, not from $REF."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Generate production environment
+        env:
+          BUILD_ENV: production
+          baseProdURL: ${{ vars.BASE_PROD_URL }}
+          baseTestURL: ${{ vars.BASE_TEST_URL }}
+          tokenProdUrl: ${{ vars.TOKEN_PROD_URL }}
+          tokenTestUrl: ${{ vars.TOKEN_TEST_URL }}
+          llmProdUrl: ${{ vars.LLM_PROD_URL }}
+          llmTestUrl: ${{ vars.LLM_TEST_URL }}
+          keycloakProdUrl: ${{ vars.KEYCLOAK_PROD_URL }}
+          keycloakTestUrl: ${{ vars.KEYCLOAK_TEST_URL }}
+          profanityUrl: ${{ vars.PROFANITY_URL }}
+          profanityRegion: ${{ vars.PROFANITY_REGION }}
+          googleTranslateUrl: ${{ vars.GOOGLE_TRANSLATE_URL }}
+          googleAnalyticsMeasurementId: ${{ vars.GOOGLE_ANALYTICS_MEASUREMENT_ID }}
+          enableGoogleAnalytics: ${{ vars.ENABLE_GOOGLE_ANALYTICS }}
+        run: npm run env:generate
+
+      - name: Check (format, types, tests)
+        run: npm run check
+
+      # next minor of the package.json version, patch 0, then -dev.<run>.<sha7>. The
+      # change stays in the working tree of this job (no git commit, no tag).
+      - name: Set the prerelease version
+        id: version
+        run: |
+          current="$(node -p 'require("./package.json").version')"
+          base="$(node -e 'const [major, minor] = process.argv[1].split("-")[0].split(".").map(Number); console.log(`${major}.${minor + 1}.0`)' "$current")"
+          ver="${base}-dev.${GITHUB_RUN_NUMBER}.${GITHUB_SHA::7}"
+          npm version "$ver" --no-git-tag-version --ignore-scripts
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Build (production)
+        run: |
+          npm run clean
+          npm run build:prod
+
+      # Never ship without URL defaults or with a secret in the bundle.
+      - name: Check URL defaults and secrets
+        run: node scripts/ci/check-build-env.mjs --env=production
+
+      - name: Pack once
+        id: pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          tarball="$(npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP/pack" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8"))[0].filename)')"
+          packed_version="$(tar -xzOf "$RUNNER_TEMP/pack/$tarball" package/package.json | node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).version)')"
+          if [[ "$packed_version" != "$VERSION" ]]; then
+            echo "::error::Packed version $packed_version does not match the prerelease version $VERSION."
+            exit 1
+          fi
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - name: Check the tarball
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: scripts/ci/pack-check.sh --env=production "$RUNNER_TEMP/pack/$TARBALL"
+
+      - name: Checksums
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          cd "$RUNNER_TEMP/pack"
+          sha256sum "$TARBALL" > SHA256SUMS
+
+      - name: Upload tarball artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-prerelease-tarball
+          path: |
+            ${{ runner.temp }}/pack/${{ steps.pack.outputs.tarball }}
+            ${{ runner.temp }}/pack/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  # Stages the prerelease on npm via Trusted Publishing (GitHub OIDC, no token) with the
+  # dist-tag `dev`, never `latest` or `next`. The owner creates, before the first run
+  # (open question DQ1): an npm trusted publisher for this workflow file
+  # 'release-and-sync.yml' with environment 'npm-prerelease' (staged publishing only), and
+  # the GitHub environment 'npm-prerelease' with deployment branch `dev` only. Until then
+  # this job fails at the OIDC step. A maintainer approves the staged version on
+  # npmjs.com. Runs no project code: no checkout, no npm ci.
+  prerelease-publish:
+    name: Stage on npm (tag dev)
+    needs: prerelease-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm-prerelease
+    permissions:
+      id-token: write # npm Trusted Publishing (GitHub OIDC) and provenance
+      contents: read
+      actions: read # download this run's sdk-prerelease-tarball artifact
+    steps:
+      - name: Download tarball artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-prerelease-tarball
+          path: release
+
+      - name: Verify the tarball checksum
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
+
+      # Same pinned npm as `publish`: exact version, run from its registry tarball after
+      # an integrity check. --provenance links the package to this run.
+      - name: Stage publish to npm (npm 11.21.0)
+        env:
+          NPM_VERSION: 11.21.0
+          NPM_INTEGRITY: sha512-Zov8KhamNneiLdELtj5YALtNmJW4L4fCLTzjfpzXG2w6MSHcf0UxgdlK5uloCuksWT+7mGUU7wi79cO6RqivPg==
+          TARBALL: ${{ needs.prerelease-pack.outputs.tarball }}
+          VERSION: ${{ needs.prerelease-pack.outputs.version }}
+        run: |
+          if [[ "$VERSION" != *-dev.* ]]; then
+            echo "::error::Refusing to stage $VERSION: a prerelease version must contain -dev."
+            exit 1
+          fi
+          curl -fsSL -o "$RUNNER_TEMP/npm-$NPM_VERSION.tgz" "https://registry.npmjs.org/npm/-/npm-$NPM_VERSION.tgz"
+          actual="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/npm-$NPM_VERSION.tgz" | base64 -w0)"
+          if [[ "$actual" != "$NPM_INTEGRITY" ]]; then
+            echo "::error::npm $NPM_VERSION tarball integrity mismatch."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/npm"
+          tar -xzf "$RUNNER_TEMP/npm-$NPM_VERSION.tgz" -C "$RUNNER_TEMP/npm" --strip-components=1
+          NPM_CLI="$RUNNER_TEMP/npm/bin/npm-cli.js"
+          test "$(node "$NPM_CLI" --version)" = "$NPM_VERSION"
+          node "$NPM_CLI" stage publish "./release/$TARBALL" --tag dev --provenance --access public
+          {
+            echo "### Staged on npm with tag \`dev\`"
+            echo ""
+            echo "Version: \`$VERSION\`"
+            echo ""
+            echo "1. A maintainer must accept the staged version on npmjs.com (or \`npm stage approve\`)."
+            echo "2. A Client PR may pin \`@udan/digital-assistant-sdk@$VERSION\` for TEST only. The PROD guard refuses prerelease pins."
           } >> "$GITHUB_STEP_SUMMARY"
