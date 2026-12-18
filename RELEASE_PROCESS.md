@@ -9,7 +9,9 @@ This project uses a GitFlow-inspired branching strategy combined with automated 
   format, lint, tests, and build are all blocking. A single `CI Gate` check summarises the result.
 - Release automation (`release-and-sync.yml`) handles version bumps, changelog generation,
   GitHub releases, the back-merge to `dev`, and publishing to npm
-  (`@udan/digital-assistant-sdk`, staged for maintainer approval).
+  (`@udan/digital-assistant-sdk`, staged for maintainer approval). The same workflow file also
+  stages a manual `dev` prerelease for Client TEST (npm tag `dev`, see
+  [Prereleases for TEST](#prereleases-for-test-npm-tag-dev)).
 - Source branches are enforced by `enforce-dev-base.yml` (`Check source branch`): `main` only
   accepts `dev` (or `release-please--*`).
 - `main` and `dev` are protected by **repository rulesets** — every change must arrive via
@@ -34,6 +36,22 @@ flowchart LR
 
 > **One-time prerequisite:** the repository **default branch is `dev`** (set back from `main` on
 > 2026-11-11). See [Repository Setup](#repository-setup) below.
+
+## LOCAL, TEST and PROD
+
+Three stages carry an SDK change to users. The table says what you build, how the Client takes it, who approves it and
+how you roll it back. The workspace page
+[`release-and-environments.md`](https://github.com/Digital-Assistant/udan-workspace/blob/dev/docs/release-and-environments.md)
+shows the same three stages for all repositories.
+
+| Stage | What you publish or build | How the Client consumes it | Who approves | Rollback |
+|---|---|---|---|---|
+| LOCAL | The SDK watch build (`npm start`), or the CI artifact `sdk-tarball` of a run or pull request | The Client `UDAN_SDK_PATH=<this checkout> npm start` (development builds only), or `./udan sdk try --run <id>` or `--pr <n>` from the workspace | Nobody | Unset `UDAN_SDK_PATH`, or run `./udan sdk reset` |
+| TEST | An npm `-dev.` prerelease with tag `dev`, or a release staged with tag `next` | An exact pin in a Client pull request, deployed with `Deploy to TEST` | A maintainer accepts the npm stage with 2FA | Pin the previous version in a Client pull request and deploy again; deprecate a bad prerelease |
+| PROD | The same release, moved to `latest` | An exact, released pin. The Client PROD guard refuses a prerelease, a non-exact pin and a package from outside `registry.npmjs.org` | A maintainer moves `latest` with 2FA after the Client TEST pass | `npm dist-tag add @udan/digital-assistant-sdk@<previous> latest`, and pin the previous version in the Client |
+
+A prerelease never reaches PROD: a real release must replace its pin first. A version that has reached TEST on tag
+`next` becomes the PROD candidate; see [Promotion and rollback](#promotion-and-rollback).
 
 ## The Step-by-Step Release Process
 
@@ -127,6 +145,7 @@ All gates are blocking in CI:
 | `npm test`             | CI / `verify`                            | **Blocking**                                                  |
 | `npm run build`        | CI / `verify` (after `env:generate`)     | **Blocking**                                                  |
 | `pack-check.sh`        | CI / `pack` (production build + tarball) | **Blocking** (artifact `sdk-tarball`, 30 days)                |
+| Client tests on the PR tarball | `consumer-compat.yml` (PRs to `dev` and `main`, weekly, manual) | Runs the Client tests against the tarball of the pull request |
 | `npm run security`     | CI / `audit` (and weekly `security.yml`) | **Blocking** (production deps at `high`; `critical` anywhere) |
 
 How CI keeps runs short without dropping gates:
@@ -221,7 +240,12 @@ flowchart TD
     TEST --> LAT["Promotion: npm dist-tag add<br/>@udan/digital-assistant-sdk@version latest"]
     REL --> BM["back-merge job<br/>gh pr create --base dev --head main"]
     BM --> BMPR["PR: sync main back to dev"]
+    DISP["workflow_dispatch from dev<br/>(any other ref fails)"] --> PRE["prerelease-pack, then prerelease-publish<br/>stage tag dev, environment npm-prerelease"]
+    PRE --> PAPR["Maintainer accepts the staged prerelease<br/>(Client TEST only)"]
 ```
+
+The dispatch path skips every job of the push path. The two paths use separate concurrency groups
+(`release-and-sync-push` and `release-and-sync-workflow_dispatch`), so a prerelease never cancels or delays a release.
 
 The App token matters because PRs opened with the default `GITHUB_TOKEN` do not trigger
 workflows, so required checks would never report on the Release PR or the back-merge PR.
@@ -387,7 +411,9 @@ merged into `main`.
 - **Trusted Publishing** (GitHub OIDC, no stored token): on npmjs.com the package's
   **Settings → Trusted Publisher** allows owner `Digital-Assistant`, repository
   `Digital-Assistant-SDK`, workflow `release-and-sync.yml`, environment `production`.
-  Publishing access is set to require 2FA and disallow tokens.
+  Publishing access is set to require 2FA and disallow tokens. A **second trusted publisher** names the
+  same workflow file with environment `npm-prerelease`; it serves the `dev` prerelease path only (see
+  [Prereleases for TEST](#prereleases-for-test-npm-tag-dev)). The environment `production` allows only `main`.
 - `pack` job (no environment, `contents: read`): checks out the release tag, generates
   `environments/production.env` from the org Actions variables, runs `npm run check`, then
   `npm run clean && npm run build:prod`, the strict `check-build-env.mjs`, and
@@ -475,7 +501,53 @@ and can be run locally on a release asset. It does not rebuild anything:
 
 `ci.yml` job `pack` runs the same script on every code change (PRs and `dev`, production
 build, artifact `sdk-tarball` kept 30 days), so an unreleased commit can be tried in a Client
-TEST build before a release.
+TEST build before a release. For a Client TEST deploy without a release, publish a
+[prerelease](#prereleases-for-test-npm-tag-dev).
+
+### Prereleases for TEST (npm tag dev)
+
+A maintainer can stage a build of `dev` on npm as a prerelease, so the Client can pin it and deploy to TEST without a
+release. The decision is in [ADR 0007](docs/adr/0007-npm-prerelease-channel.md). The version is
+`<next-minor>-dev.<run_number>.<sha7>`, for example `0.16.0-dev.42.abc1234` while `package.json` says `0.15.0`. The tag
+is `dev`, never `latest` or `next`. The run commits nothing and creates no tag or GitHub release.
+
+**One-time owner setup.** The workflow fails at the OIDC step until both exist:
+
+1. Create the GitHub environment `npm-prerelease` with the deployment branch `dev` only.
+2. On npmjs.com, open the package **Settings → Trusted Publisher** and add a second publisher: repository
+   `Digital-Assistant-SDK`, workflow `release-and-sync.yml`, environment `npm-prerelease`. Allow staged publishing
+   only, with no dist-tag permission.
+
+Create the publisher right before the first run: an unused trusted publisher expires after 2 days. The existing
+`production` publisher and environment (branch `main` only) stay as they are.
+
+**Run a prerelease:**
+
+1. Dispatch the workflow from `dev`: `gh workflow run release-and-sync.yml --ref dev`. Any other ref fails at once.
+2. The `prerelease-pack` job builds and packs once and runs the tarball check. The `prerelease-publish` job stages it
+   with `npm stage publish --tag dev --provenance --access public`.
+3. A maintainer accepts the stage on npmjs.com, or with `npm stage list` and `npm stage approve <stage-id>`.
+4. Pin the exact version in a Client pull request and deploy it to TEST.
+5. Before a Client PROD release, replace the pin with a real release. The Client PROD guard refuses a prerelease.
+
+Releases and prereleases use separate concurrency groups (`release-and-sync-push` and
+`release-and-sync-workflow_dispatch`). A prerelease never cancels or delays a release.
+
+**Deprecate old prereleases.** npm versions are permanent, so mark each old one:
+
+```bash
+npm deprecate @udan/digital-assistant-sdk@<version> "prerelease, use a release"
+```
+
+```mermaid
+flowchart LR
+    D["gh workflow run release-and-sync.yml --ref dev"] --> P["pack once<br/>next-minor-dev.run.sha7"]
+    P --> S["stage on npm, tag dev<br/>environment npm-prerelease"]
+    S --> A["Maintainer accepts the stage"]
+    A --> C["Client PR pins the exact version"]
+    C --> T["Deploy to TEST"]
+    T --> R["Real release replaces the pin<br/>before Client PROD"]
+```
 
 **Package setup history:** `0.0.0-placeholder` was published by hand so that the trusted
 publisher could be configured (npm requires the package to exist first). If the trusted
@@ -488,6 +560,7 @@ flowchart LR
         direction TB
         M1["Manual first publish<br/>(package must exist)"] --> M2["Configure npm Trusted Publisher<br/>for release-and-sync.yml"]
         M2 --> M3["Create GitHub Environment 'production'"]
+        M3 --> M4["Prerelease path: second Trusted Publisher<br/>and Environment 'npm-prerelease' (branch dev)"]
     end
     subgraph AUTO ["Every release afterwards"]
         direction TB
@@ -513,8 +586,8 @@ step is to remove `dev` as well and move to trunk-based development:
   `enableSlowReplay`) or lands in small additive pieces.
 - Release Please keeps producing the Release PR from Conventional Commits; the staged npm
   publish remains the final human gate.
-- Pre-release verification moves from a branch to an artifact: prereleases published to the
-  npm `next` dist-tag, while consumers stay on `latest`.
+- Pre-release verification moves from a branch to an artifact: the npm `dev` prerelease already
+  works this way for Client TEST, while consumers stay on `latest`.
 - A GitHub merge queue (`merge_group` trigger) tests the real merge result, replacing the
   post-merge push runs.
 - The `dev → main` promotion PRs, the `main → dev` back-merge job, and the source-branch check

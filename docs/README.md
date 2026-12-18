@@ -18,7 +18,9 @@ Pages at the repository root:
 
 - [`README.md`](../README.md): what the SDK is and how to build it.
 - [`USAGE.md`](../USAGE.md): how a host page loads and configures the SDK.
-- [`RELEASE_PROCESS.md`](../RELEASE_PROCESS.md): branches, releases and repository setup.
+- [`RELEASE_PROCESS.md`](../RELEASE_PROCESS.md): branches, releases, the npm `dev` prerelease channel and repository
+  setup. Start at its [LOCAL, TEST and PROD](../RELEASE_PROCESS.md#local-test-and-prod) table.
 - [`AGENTS.md`](../AGENTS.md): the rules for AI coding agents.
-- [`CONTRIBUTING.md`](../CONTRIBUTING.md): how a change reaches `dev`.
+- [`CONTRIBUTING.md`](../CONTRIBUTING.md): how a change reaches `dev`, and how to try it in the Client
+  (`UDAN_SDK_PATH`, `./udan sdk try`).
 - [`SECURITY.md`](../SECURITY.md): how to report a vulnerability.

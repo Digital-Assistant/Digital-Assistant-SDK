@@ -136,6 +136,12 @@ Standard change loop:
 5. Run `npm run build` to confirm the bundle compiles, then run `npm run api:check`, `npm run test:contract`, and `npm run test:browser` (update `etc/digital-assistant-sdk.api.md` with `npm run api:update` when public exports intentionally change).
 6. Public API changes ship through the release pipeline — `dist/` is built in CI and never committed (see § 7).
 
+**Verify an SDK change in the Client before any release** (stages LOCAL, TEST and PROD: [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md), "LOCAL, TEST and PROD"):
+
+- (a) Run `npm start` here (watch build) and, in the Client checkout, `UDAN_SDK_PATH=<path to this checkout> npm start`. The alias works in development builds only.
+- (b) Use the CI artifact `sdk-tarball`: from the workspace run `./udan sdk try --run <id>` or `./udan sdk try --pr <n>`, and `./udan sdk reset` to go back.
+- (c) For TEST, stage an npm `-dev.` prerelease with tag `dev` (see § 11, Release lifecycle) and pin it in a Client pull request.
+
 Definition of done: when a change alters a public interface, observable behaviour, the architecture or a decision, update the affected documentation (`docs/`, `USAGE.md`, this file) and the decision records in `docs/adr/` in the same change set.
 
 The agentic-readiness state is `docs/agentic-readiness/digital-assistant-sdk-agentic-readiness-STATE.md`: check it when you change tooling, CI, docs or this file. Skipped findings in it are final.
@@ -202,6 +208,7 @@ fix what the hook reports.
 | `npm run build` | CI / `verify` (after `env:generate`) | **Blocking** |
 | `check-build-env.mjs` | CI / `verify` (after build); Release / `pack` (before pack) | **Blocking** for secrets; empty PROD URLs block PRs into `main`, pushes to `main` and publish, warn elsewhere |
 | `scripts/ci/pack-check.sh` | CI / `pack` (artifact `sdk-tarball`); Release / `pack` (before attach and stage) | **Blocking**; same URL strictness as `check-build-env.mjs` |
+| Client tests on the PR tarball | `consumer-compat.yml` | Runs on PRs to `dev` and `main` (plus weekly and manual): the Client tests run against the PR's tarball |
 | `npm run security` | CI / `audit` (+ weekly Security Audit) | **Blocking** (production deps at `high`; `critical` anywhere) |
 | `npm run lint:workflows` | CI / `workflow-lint` | **Blocking** |
 | `commitlint` over the pushed commits | CI / `commits` | **Blocking** |
@@ -227,6 +234,14 @@ via `.github/workflows/release-and-sync.yml`: the release tag is built and packe
 staged on npm as **`next`** (Trusted Publishing, maintainer approval on npmjs.com), and
 `latest` moves only after a Client TEST pass (`npm dist-tag add ... latest`; rollback is the
 same command with the previous version).
+
+**Prerelease path (TEST only):** `gh workflow run release-and-sync.yml --ref dev` stages
+`<next-minor>-dev.<run>.<sha7>` on npm with tag **`dev`** in the GitHub environment `npm-prerelease` (any other ref
+fails). A maintainer accepts the stage. A prerelease never gets `latest` or `next`, uses its own concurrency group, and a
+Client PROD release refuses a prerelease pin, so a real release must replace it. Agents never dispatch it without
+owner permission. Steps and owner setup: [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md), "Prereleases for TEST (npm tag
+dev)"; decision: [ADR 0007](docs/adr/0007-npm-prerelease-channel.md).
+
 Release Please and the back-merge job open PRs with a GitHub App token
 (`vars.RELEASE_APP_ID`, `secrets.RELEASE_APP_PRIVATE_KEY`) so CI runs on them. Merge method into `dev` is squash (ruleset `Protect dev branch`, since 2026-11-02; PR title becomes the commit), `dev` to `main` is a merge commit; default branch is `dev` (since 2026-11-11). Dependabot is security-only for npm and GitHub Actions (lessons in `RELEASE_PROCESS.md`, "Merge method and Dependabot"). **See `RELEASE_PROCESS.md` for the full step-by-step
 release lifecycle, ruleset setup, branch hygiene, and the security/rotation notes.**

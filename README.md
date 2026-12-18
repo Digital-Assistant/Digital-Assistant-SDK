@@ -36,11 +36,12 @@ Quality baselines are tracked in [`docs/agentic-readiness/digital-assistant-sdk-
 - [`USAGE.md`](USAGE.md): installing, the runtime keys (`environment`, `apiBaseUrl`, `realm`, ...), precedence, deprecated `editingSlice`, tolerant-reader models, host-page script tags, and the `UDASdkReady` rule for pages that talk to the browser extension.
 - [`sample/index.html`](sample/index.html): a runnable host page.
 - The Chrome extension that embeds this SDK lives in the `Digital_Assistant_Client` repository; its README explains how TEST and PROD are chosen at runtime.
+- To try an SDK change in that extension, run the Client with `UDAN_SDK_PATH=<path to this checkout> npm start` (development builds only) or, from the workspace, `./udan sdk try --run <id>` (CI artifact `sdk-tarball`). See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Releases
 
 Releases are automated with Release Please from Conventional Commits, flowing `dev` → `main`.
-See [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md). A release is packed once in CI, published to npm under the `next` tag and moved to `latest` by a maintainer only after the Client has passed a TEST deploy ("Promotion and rollback" in that file).
+See [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md). A release is packed once in CI, published to npm under the `next` tag and moved to `latest` by a maintainer only after the Client has passed a TEST deploy ("Promotion and rollback" in that file). For a TEST deploy without a release, a maintainer can stage a `-dev.` prerelease from `dev` under the `dev` tag. A prerelease never gets `latest` or `next`, and the Client PROD release refuses it ("LOCAL, TEST and PROD" in that file).
 
 ## Repository layout notes
 
