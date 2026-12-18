@@ -395,7 +395,7 @@ jobs:
         id: version
         run: |
           current="$(node -p 'require("./package.json").version')"
-          base="$(node -e 'const [major, minor] = process.argv[1].split("-")[0].split(".").map(Number); console.log(`${major}.${minor + 1}.0`)' "$current")"
+          base="$(node -e 'const [major, minor] = process.argv[1].split("-")[0].split(".").map(Number); console.log(major + "." + (minor + 1) + ".0")' "$current")"
           ver="${base}-dev.${GITHUB_RUN_NUMBER}.${GITHUB_SHA::7}"
           npm version "$ver" --no-git-tag-version --ignore-scripts
           echo "version=$ver" >> "$GITHUB_OUTPUT"
