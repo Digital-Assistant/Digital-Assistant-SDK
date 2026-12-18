@@ -2,7 +2,7 @@ name: Consumer Compatibility
 
 on:
   pull_request:
-    branches: ['main']
+    branches: ['dev', 'main']
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:

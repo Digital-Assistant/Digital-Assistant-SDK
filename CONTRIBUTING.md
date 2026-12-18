@@ -32,6 +32,15 @@ npm run pack:check -- <tarball>.tgz
 
 The package check needs access to the npm registry.
 
+## Try your change in the Client
+
+Test an SDK change in the Client browser extension before any release. Run `npm start` here, then start the Client with
+`UDAN_SDK_PATH=<path to this checkout> npm start` (development builds only). Or, from the workspace, run
+`./udan sdk try --run <id>` or `--pr <n>` to install the CI artifact `sdk-tarball`, and `./udan sdk reset` to go back.
+CI also runs the Client tests against the tarball of every pull request to `dev` and `main` (`consumer-compat.yml`).
+A maintainer can stage an npm `-dev.` prerelease with tag `dev` for a Client TEST deploy. See
+[`RELEASE_PROCESS.md`](RELEASE_PROCESS.md), "LOCAL, TEST and PROD".
+
 ## Commits and pull requests
 
 - Every commit subject and every pull request title is a Conventional Commit: `<type>(<scope>): <description>`.

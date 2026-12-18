@@ -12,3 +12,4 @@ Each record states one current decision about this SDK. How to add, change or de
 | [0004](0004-dist-built-in-ci.md) | Build `dist/` in CI only | `dist/` is never committed; each release packs one tarball and checks it |
 | [0005](0005-redux-store-and-storage-middleware.md) | Persist Redux slices through centralized storageMiddleware | Pure reducers persist via `storageMiddleware`; `editingSlice` stays exported as `@deprecated` |
 | [0006](0006-acyclic-module-boundaries.md) | Enforce acyclic module boundaries and leaf imports | Leaf imports, `sessionCoordinator` DAG, `recordingLifecycle` separation, and `playback/handlers/` |
+| [0007](0007-npm-prerelease-channel.md) | Publish dev prereleases to npm under the dev tag | A dispatch from `dev` stages `<next-minor>-dev.<run>.<sha7>` as tag `dev` in environment `npm-prerelease`; the Client PROD guard refuses it |

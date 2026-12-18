@@ -8,6 +8,9 @@ This SDK provides a framework-agnostic interface to the Digital Assistant functi
 npm install @udan/digital-assistant-sdk
 ```
 
+This installs the `latest` release. Pin an exact version in production. Versions with `-dev.` in the name are
+prereleases under the `dev` tag, made for Client TEST builds; do not use them in a host app.
+
 ## Runtime configuration and environments
 
 One SDK build serves both backends, TEST and PROD. The SDK picks the environment
