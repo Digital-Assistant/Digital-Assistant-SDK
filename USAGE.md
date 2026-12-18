@@ -741,3 +741,28 @@ const sequence: SequenceList = {
     userclicknodesSet: [] as UserClickNode[],
 };
 ```
+
+### Type changes since 0.15.0
+
+Several public functions now return and accept real types where 0.15.0 used `any`. These are type-level changes: the
+functions send and return the same data. A TypeScript host app that pins 0.15.0
+can fail to compile after it bumps the SDK. A JavaScript host app is not affected.
+The full list is the diff of `etc/digital-assistant-sdk.api.md` between `v0.15.0` and the new version.
+
+| Export | In 0.15.0 | Now |
+|---|---|---|
+| `fetchSearchResults` | `Promise<any>` | `Promise<SequenceList[]>` |
+| `fetchRecord` | `Promise<any>` | `Promise<SequenceList>` |
+| `fetchStatuses` | `Promise<any>` | `Promise<StatusRecord[]>` |
+| `deleteRecording` | `(request: any) => Promise<any>` | `<T extends SequenceList>(request: T) => Promise<SequenceList>` |
+| `finalSaveSequence` | `any` request and result | `SequenceList` request, `FinalSaveSequenceResult` result |
+| `addRecSequenceData` | action payload `any` | action payload `UserClickNode` |
+| `setSearchResults`, `appendSearchResults` | payload `any[]` | payload `SequenceList[]` |
+
+The usual compile error is a list or state typed with your own interface that requires fields `SequenceList` does not
+declare. For example, `Property 'status' is missing in type 'SequenceList'` when `setState` receives search results.
+
+To fix it, type the data with `SequenceList`, or with a structural type whose fields are all optional. Every field on
+`SequenceList` is optional and the type carries `[key: string]: unknown`, so a type such as `{ id?: number | string;
+name?: string | null; [key: string]: unknown }` accepts both `SequenceList` and the `any` of 0.15.0. Do not add a field
+such as `status` to your own type unless the Server sends it.
