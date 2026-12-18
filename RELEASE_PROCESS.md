@@ -516,17 +516,25 @@ is `dev`, never `latest` or `next`. The run commits nothing and creates no tag o
 1. Create the GitHub environment `npm-prerelease` with the deployment branch `dev` only.
 2. On npmjs.com, open the package **Settings → Trusted Publisher** and add a second publisher: repository
    `Digital-Assistant-SDK`, workflow `release-and-sync.yml`, environment `npm-prerelease`. Allow staged publishing
-   only, with no dist-tag permission.
+   only: tick no `npm publish` and no `npm dist-tag` action. The label is free text; the first publisher is labelled
+   `SDK-pre-release`.
 
 Create the publisher right before the first run: an unused trusted publisher expires after 2 days. The existing
-`production` publisher and environment (branch `main` only) stay as they are.
+`production` publisher and environment (branch `main` only) stay as they are. A new publisher can show "Pending
+validation" on npmjs.com. The first run (2026-12-18) worked in that state: the OIDC step passed.
+
+**Local npm version.** `npm stage` and `npm trust` exist only in npm 11.21 or later (npm 10 answers `Unknown
+command`), and both ask for a one-time password. Run them as `npx --yes npm@11.21.0 stage list
+@udan/digital-assistant-sdk --otp=<code>`. Without `--otp`, the command prints a browser URL and exits with `EOTP`.
 
 **Run a prerelease:**
 
 1. Dispatch the workflow from `dev`: `gh workflow run release-and-sync.yml --ref dev`. Any other ref fails at once.
 2. The `prerelease-pack` job builds and packs once and runs the tarball check. The `prerelease-publish` job stages it
    with `npm stage publish --tag dev --provenance --access public`.
-3. A maintainer accepts the stage on npmjs.com, or with `npm stage list` and `npm stage approve <stage-id>`.
+3. A maintainer accepts the stage on npmjs.com, or with `npm stage list` and `npm stage approve <stage-id>` (npm 11.21
+   or later, see above). The stage id is in the `prerelease-publish` log. The page shows the stage as "Validating" for
+   a few minutes; accept it when the status changes. Until then `npm view` finds no version and no `dev` tag.
 4. Pin the exact version in a Client pull request and deploy it to TEST.
 5. Before a Client PROD release, replace the pin with a real release. The Client PROD guard refuses a prerelease.
 
