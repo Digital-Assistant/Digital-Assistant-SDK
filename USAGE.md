@@ -390,6 +390,7 @@ export class RecordingComponent implements OnInit, OnDestroy {
 > These actions come from the deprecated `editingSlice`. New code uses the `editableStepFormSlice` actions:
 > `startStepEditing` replaces `startEditingStep`, and `cancelStepEditing` replaces `cancelEditingStep`.
 > `startValidation` and `markValidationCompleted` exist in both slices.
+> `commitValidatedChanges` requires an active `currentEditingIndex` and returns an error when no step is being edited.
 
 - `startEditingStep({ recordingId, editingStepId, editingStepData })` (deprecated)
 - `cancelEditingStep()` (deprecated)
@@ -766,3 +767,6 @@ To fix it, type the data with `SequenceList`, or with a structural type whose fi
 `SequenceList` is optional and the type carries `[key: string]: unknown`, so a type such as `{ id?: number | string;
 name?: string | null; [key: string]: unknown }` accepts both `SequenceList` and the `any` of 0.15.0. Do not add a field
 such as `status` to your own type unless the Server sends it.
+
+Runtime behaviour for public helpers stays compatible with 0.15.0: `inArray` and `removeFromArray` still support
+values that expose `includes` (and `indexOf`/`splice` for removal), including strings and array-likes.

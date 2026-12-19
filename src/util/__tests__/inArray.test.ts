@@ -41,4 +41,9 @@ describe('inArray', () => {
         };
         expect(inArray('a', throwing)).toBe(false);
     });
+
+    it('should keep the 0.15.0 substring behaviour for strings', () => {
+        expect(inArray('b', 'abc')).toBe(true);
+        expect(inArray('z', 'abc')).toBe(false);
+    });
 });

@@ -114,6 +114,22 @@ describe('StepEditingWorkflow', () => {
             expect(result.error).toBe('Validation not completed');
         });
 
+        it('should refuse to save when no step is being edited', async () => {
+            const getState = () => ({
+                editableStepForm: {
+                    formFields: { stepEditValue: 'Name' },
+                    currentEditingIndex: null,
+                    isUpdateMode: false,
+                    recordingId: null,
+                    editingWorkflow: { validationCompleted: true },
+                },
+            });
+            const result = await commitValidatedChanges(dispatch, getState, []);
+            expect(result.success).toBe(false);
+            expect(result.error).toBe('No step is being edited');
+            expect(saveStepChanges).not.toHaveBeenCalled();
+        });
+
         it('should call saveStepChanges and return its result when validation is completed', async () => {
             const recordData = [
                 {

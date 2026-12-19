@@ -139,9 +139,13 @@ export const commitValidatedChanges = async <
         return { success: false, error: 'Validation not completed' };
     }
 
+    if (currentEditingIndex === null || currentEditingIndex === undefined) {
+        return { success: false, error: 'No step is being edited' };
+    }
+
     const saveParams: SaveStepParams<TStep> = {
         recordData,
-        index: currentEditingIndex ?? 0,
+        index: currentEditingIndex,
         stepEditValue: formFields.stepEditValue,
         isUpdateMode,
         recordingId: recordingId || undefined,
