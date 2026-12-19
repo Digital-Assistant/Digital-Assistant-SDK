@@ -5,6 +5,7 @@ import { nodeConfig } from './nodeConfig';
 import { jaroWinkler } from 'jaro-winkler-typescript';
 import { UDAConsoleLogger } from '../error';
 import { getRuntimeConfig } from '../../config/environment';
+import { specialNodes } from '../specialNodes';
 
 const DYNAMIC_IGNORE_TOKENS = ['_ngcontent', 'jQuery', '__zone_symbol__'];
 const DOMAIN_URL_ATTRIBUTES = ['origin', 'href', 'host', 'hostname', 'search'];
@@ -41,13 +42,17 @@ const shouldIgnoreAttribute = (key: string): boolean => {
         return true;
     }
 
-    const specialIgnoreAttrs: unknown = (
-        window as {
-            udaSpecialNodes?: {
-                ignoreDuringCompare?: { attributes?: unknown };
-            };
-        }
-    )?.udaSpecialNodes?.ignoreDuringCompare?.attributes;
+    // Nothing loads window.udaSpecialNodes in the extension, so fall back to the bundled list:
+    // without it every recorded layout property (offset*, client*, ...) counts against a match.
+    const specialIgnoreAttrs: unknown =
+        (
+            window as {
+                udaSpecialNodes?: {
+                    ignoreDuringCompare?: { attributes?: unknown };
+                };
+            }
+        )?.udaSpecialNodes?.ignoreDuringCompare?.attributes ??
+        specialNodes.ignoreDuringCompare.attributes;
     if (Array.isArray(specialIgnoreAttrs) && specialIgnoreAttrs.includes(key)) {
         return true;
     }

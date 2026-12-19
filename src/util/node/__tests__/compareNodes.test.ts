@@ -170,4 +170,72 @@ describe('compareNodes', () => {
         );
         expect(result.unmatched).toHaveLength(1);
     });
+
+    describe('ignore list resolution', () => {
+        const recorded = {
+            title: 'Save changes',
+            innerText: 'Save',
+            offsetWidth: 0,
+            clientHeight: 0,
+            scrollTop: 0,
+        };
+        const setSpecialNodes = (value: unknown): void => {
+            Object.defineProperty(window, 'udaSpecialNodes', {
+                value,
+                writable: true,
+                configurable: true,
+            });
+        };
+        const keysOf = (result: { unmatched: { key: string }[] }) =>
+            result.unmatched.map((u) => u.key).sort();
+
+        it('ignores layout attributes when window.udaSpecialNodes is unset', () => {
+            setSpecialNodes(undefined);
+            const result = compareNodes(
+                {
+                    ...recorded,
+                    offsetWidth: 120,
+                    clientHeight: 30,
+                    scrollTop: 5,
+                },
+                recorded,
+            );
+            expect(keysOf(result)).toEqual([]);
+        });
+
+        it('ignores layout attributes when the window list has no attributes', () => {
+            setSpecialNodes({});
+            const result = compareNodes(
+                { ...recorded, offsetWidth: 120 },
+                recorded,
+            );
+            expect(keysOf(result)).toEqual([]);
+        });
+
+        it('still counts a different identifying attribute or text as a mismatch when unset', () => {
+            setSpecialNodes(undefined);
+            const result = compareNodes(
+                {
+                    title: 'qqqq xxxx',
+                    innerText: 'Cancel',
+                    offsetWidth: 120,
+                    clientHeight: 0,
+                    scrollTop: 0,
+                },
+                recorded,
+            );
+            expect(keysOf(result)).toEqual(['innerText', 'title']);
+        });
+
+        it('uses a loaded window list instead of the bundled one', () => {
+            setSpecialNodes({
+                ignoreDuringCompare: { attributes: ['title'] },
+            });
+            const result = compareNodes(
+                { ...recorded, title: 'other', offsetWidth: 120 },
+                recorded,
+            );
+            expect(keysOf(result)).toEqual(['offsetWidth']);
+        });
+    });
 });
