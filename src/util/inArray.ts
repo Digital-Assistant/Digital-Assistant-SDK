@@ -11,8 +11,12 @@ export const inArray = (
 ): boolean => {
     try {
         // Prefer the native `includes` method if available for simplicity and readability.
-        if (Array.isArray(array)) {
-            return array.includes(elem);
+        // Kept for strings and other values with `includes`, as before 0.16.
+        const withIncludes = array as { includes?: unknown } | null | undefined;
+        if (typeof withIncludes?.includes === 'function') {
+            return (
+                withIncludes as { includes: (value: unknown) => boolean }
+            ).includes(elem);
         }
 
         const arrayLike = array as ArrayLike<unknown> | null | undefined;

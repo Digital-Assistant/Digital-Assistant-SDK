@@ -12,9 +12,23 @@ export const removeFromArray = <T = unknown>(
 ): T[] => {
     try {
         // Check if the array contains the value before attempting to remove it.
-        if (Array.isArray(array) && array.includes(value)) {
+        // Array-likes with `includes` and `splice` keep working, as before 0.16.
+        const list = array as {
+            includes?: (v: unknown) => boolean;
+            splice?: (start: number, count: number) => unknown;
+            indexOf?: (v: unknown) => number;
+        } | null;
+        if (
+            typeof list?.includes === 'function' &&
+            typeof list?.splice === 'function' &&
+            typeof list?.indexOf === 'function' &&
+            list.includes(value)
+        ) {
             // Use `splice` to remove the element at the found index.
-            array.splice(array.indexOf(value), 1);
+            const idx = list.indexOf(value);
+            if (idx !== -1) {
+                list.splice(idx, 1);
+            }
         }
         return array as T[];
     } catch {

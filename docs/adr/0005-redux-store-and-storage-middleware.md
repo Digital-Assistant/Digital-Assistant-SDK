@@ -33,3 +33,4 @@ The SDK keeps client state in one Redux store (`src/store/index.ts`). Four slice
 - Persisted slice names must match their `action.type` prefix in `PERSISTED_SLICE_STORAGE_KEYS`.
 - Consumers that read `getState().editing` at runtime fail until they switch to `editableStepForm`.
 - Deprecated `editingSlice` exports remain in `etc/digital-assistant-sdk.api.md` until a major release.
+- In window contexts, `loadFromStorage` reads `localStorage` while `StorageUtil.setToStore` routes to extension storage when `UDABrowserPlugin` is `true`. Keep `updateBrowserPlugin(false)` in page scripts and enable it only in service workers.
