@@ -983,4 +983,433 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
             await context.close();
         }
     });
+
+    await t.test(
+        '10. Playback narrows by recordedNode.node.clickednodename without .expand-button hijack',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.id = 'expand-hijack-lab';
+                    const saveBtn = document.createElement('button');
+                    saveBtn.type = 'button';
+                    saveBtn.className = 'action-btn';
+                    saveBtn.textContent = 'Save';
+
+                    const cancelExpandBtn = document.createElement('button');
+                    cancelExpandBtn.type = 'button';
+                    cancelExpandBtn.className = 'action-btn expand-button';
+                    cancelExpandBtn.textContent = 'Cancel';
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.className = 'action-btn';
+                    deleteBtn.textContent = 'Delete';
+
+                    container.append(cancelExpandBtn, saveBtn, deleteBtn);
+                    document.body.appendChild(container);
+
+                    const savedSave = await sdk.saveClickData(saveBtn, 'Save', {
+                        isPersonal: true,
+                        slowPlaybackTime: '0',
+                    });
+                    const savedExpand = await sdk.saveClickData(
+                        cancelExpandBtn,
+                        'Cancel',
+                        {
+                            isPersonal: true,
+                            slowPlaybackTime: '0',
+                        },
+                    );
+
+                    // Shift position so matchNode skips exact coordinate match and enters searchNodes
+                    container.style.marginTop = '40px';
+                    container.style.marginLeft = '40px';
+
+                    const clicked = [];
+                    saveBtn.addEventListener('click', () =>
+                        clicked.push('save'),
+                    );
+                    cancelExpandBtn.addEventListener('click', () =>
+                        clicked.push('expand-cancel'),
+                    );
+                    deleteBtn.addEventListener('click', () =>
+                        clicked.push('delete'),
+                    );
+
+                    const saveMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedSave,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    const afterSave = [...clicked];
+                    clicked.length = 0;
+
+                    const expandMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedExpand,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    const afterExpand = [...clicked];
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return {
+                        saveMatched,
+                        afterSave,
+                        expandMatched,
+                        afterExpand,
+                    };
+                });
+
+                assert.equal(outcome.saveMatched, true);
+                assert.deepEqual(outcome.afterSave, ['save']);
+                assert.equal(outcome.expandMatched, true);
+                assert.deepEqual(outcome.afterExpand, ['expand-cancel']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '11. Playback narrows same-text links and buttons by href, name, aria-label/title, and id after layout shift',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.id = 'attr-narrow-lab';
+                    container.style.display = 'flex';
+                    container.style.gap = '12px';
+
+                    const link1 = document.createElement('a');
+                    link1.href = '#/items/1/edit';
+                    link1.textContent = 'Edit';
+                    const link2 = document.createElement('a');
+                    link2.href = '#/items/2/edit';
+                    link2.textContent = 'Edit';
+
+                    const btn1 = document.createElement('button');
+                    btn1.type = 'button';
+                    btn1.name = 'edit-row-1';
+                    btn1.setAttribute('aria-label', 'Edit Row 1');
+                    btn1.title = 'Edit Row 1';
+                    btn1.textContent = 'Edit';
+
+                    const btn2 = document.createElement('button');
+                    btn2.type = 'button';
+                    btn2.name = 'edit-row-2';
+                    btn2.setAttribute('aria-label', 'Edit Row 2');
+                    btn2.title = 'Edit Row 2';
+                    btn2.textContent = 'Edit';
+
+                    container.append(link1, link2, btn1, btn2);
+                    document.body.appendChild(container);
+
+                    const savedLink2 = await sdk.saveClickData(link2, 'Edit', {
+                        slowPlaybackTime: '0',
+                    });
+                    const savedBtn2 = await sdk.saveClickData(btn2, 'Edit', {
+                        slowPlaybackTime: '0',
+                    });
+
+                    // Horizontal shift keeps offset.y identical so distance tie-breaker would pick index 0 without attribute narrowing
+                    container.style.marginLeft = '60px';
+
+                    const clicked = [];
+                    link1.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        clicked.push('link1');
+                    });
+                    link2.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        clicked.push('link2');
+                    });
+                    btn1.addEventListener('click', () => clicked.push('btn1'));
+                    btn2.addEventListener('click', () => clicked.push('btn2'));
+
+                    const linkMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedLink2,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    const btnMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedBtn2,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return { linkMatched, btnMatched, clicked };
+                });
+
+                assert.equal(outcome.linkMatched, true);
+                assert.equal(outcome.btnMatched, true);
+                assert.deepEqual(outcome.clicked, ['link2', 'btn2']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '12. Playback matches Tailwind/special-character classes without throwing DOMException',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    const distractor = document.createElement('div');
+                    distractor.className = 'flex';
+                    distractor.textContent = 'Distractor';
+
+                    const target = document.createElement('div');
+                    target.className =
+                        'flex hover:bg-blue-500 w-1/2 text-[14px] p-2.5 !mt-0';
+                    target.textContent = 'Tailwind Action';
+
+                    container.append(distractor, target);
+                    document.body.appendChild(container);
+
+                    const saved = await sdk.saveClickData(
+                        target,
+                        'Tailwind Action',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    container.style.marginTop = '40px';
+
+                    const clicked = [];
+                    distractor.addEventListener('click', () =>
+                        clicked.push('distractor'),
+                    );
+                    target.addEventListener('click', () =>
+                        clicked.push('target'),
+                    );
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: saved,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return { matched, clicked };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['target']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '13. Playback matches 0-child leaf elements such as <i> icons',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    const deleteIcon = document.createElement('i');
+                    deleteIcon.className = 'icon-delete';
+                    deleteIcon.title = 'Delete Profile';
+
+                    const editIcon = document.createElement('i');
+                    editIcon.className = 'icon-edit';
+                    editIcon.title = 'Edit Profile';
+
+                    container.append(deleteIcon, editIcon);
+                    document.body.appendChild(container);
+
+                    const saved = await sdk.saveClickData(
+                        editIcon,
+                        'Edit Profile',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    container.style.marginTop = '40px';
+
+                    const clicked = [];
+                    deleteIcon.addEventListener('click', () =>
+                        clicked.push('delete-icon'),
+                    );
+                    editIcon.addEventListener('click', () =>
+                        clicked.push('edit-icon'),
+                    );
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: saved,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return { matched, clicked };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['edit-icon']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '14. Playback distinguishes sequential IDs (mat-input-1, mat-input-2, mat-input-3)',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.style.display = 'flex';
+                    container.style.gap = '12px';
+
+                    const inputs = [
+                        'mat-input-1',
+                        'mat-input-2',
+                        'mat-input-3',
+                    ].map((id) => {
+                        const input = document.createElement('input');
+                        input.id = id;
+                        input.type = 'text';
+                        container.appendChild(input);
+                        return input;
+                    });
+                    document.body.appendChild(container);
+
+                    const saved = await sdk.saveClickData(
+                        inputs[1],
+                        'Field 2',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    container.style.marginLeft = '40px';
+
+                    const invoked = [];
+                    for (const input of inputs) {
+                        input.addEventListener('mouseover', () =>
+                            invoked.push(input.id),
+                        );
+                    }
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: saved,
+                    });
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return { matched, invoked };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.invoked, ['mat-input-2']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '15. Playback matches <select> after options are dynamically appended',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    const select = document.createElement('select');
+                    select.name = 'country';
+                    for (const code of ['US', 'CA']) {
+                        const opt = document.createElement('option');
+                        opt.value = code;
+                        opt.textContent = code;
+                        select.appendChild(opt);
+                    }
+                    container.appendChild(select);
+                    document.body.appendChild(container);
+
+                    const saved = await sdk.saveClickData(select, 'Country', {
+                        slowPlaybackTime: '0',
+                    });
+
+                    container.style.marginTop = '40px';
+                    for (const code of ['UK', 'DE', 'FR', 'JP', 'IN']) {
+                        const opt = document.createElement('option');
+                        opt.value = code;
+                        opt.textContent = code;
+                        select.appendChild(opt);
+                    }
+
+                    const invoked = [];
+                    select.addEventListener('mouseover', () =>
+                        invoked.push(select.name),
+                    );
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: saved,
+                    });
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return { matched, invoked };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.invoked, ['country']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
 });

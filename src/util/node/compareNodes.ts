@@ -3,12 +3,37 @@
 
 import { nodeConfig } from './nodeConfig';
 import { jaroWinkler } from 'jaro-winkler-typescript';
-import { UDAConsoleLogger } from '../error';
 import { getRuntimeConfig } from '../../config/environment';
 import { specialNodes } from '../specialNodes';
 
 const DYNAMIC_IGNORE_TOKENS = ['_ngcontent', 'jQuery', '__zone_symbol__'];
+const FRAMEWORK_IGNORE_PREFIXES = [
+    '__reactfiber',
+    '__reactprops',
+    '__ng',
+    '__vue',
+    '_ngcontent',
+    '_nghost',
+];
+const ARIA_ATTRIBUTE_PATTERN = /^aria([A-Z]|-)/;
+const BUNDLED_IGNORE_ATTRS = new Set(
+    specialNodes.ignoreDuringCompare.attributes.map((attr) =>
+        attr.toLowerCase(),
+    ),
+);
 const DOMAIN_URL_ATTRIBUTES = ['origin', 'href', 'host', 'hostname', 'search'];
+const SELECT_VOLATILE_PROPERTIES = new Set([
+    'childnodes',
+    'childelementcount',
+    'innertext',
+    'outertext',
+    'textcontent',
+    'length',
+    'options',
+    'selectedoptions',
+    'selectedindex',
+    'value',
+]);
 
 interface UnmatchedEntry {
     key: string;
@@ -30,6 +55,8 @@ const hasOwn = (obj: unknown, key: string): boolean =>
     Object.prototype.hasOwnProperty.call(obj, key);
 
 const shouldIgnoreAttribute = (key: string): boolean => {
+    const lowerKey = key.toLowerCase();
+
     const dynamicPatterns: unknown[] =
         nodeConfig.ignoreDynamicAttributeText || [];
     const matchesDynamicPattern = dynamicPatterns.some(
@@ -42,23 +69,65 @@ const shouldIgnoreAttribute = (key: string): boolean => {
         return true;
     }
 
-    // Nothing loads window.udaSpecialNodes in the extension, so fall back to the bundled list:
-    // without it every recorded layout property (offset*, client*, ...) counts against a match.
-    const specialIgnoreAttrs: unknown =
-        (
-            window as {
-                udaSpecialNodes?: {
-                    ignoreDuringCompare?: { attributes?: unknown };
-                };
-            }
-        )?.udaSpecialNodes?.ignoreDuringCompare?.attributes ??
-        specialNodes.ignoreDuringCompare.attributes;
-    if (Array.isArray(specialIgnoreAttrs) && specialIgnoreAttrs.includes(key)) {
+    if (
+        FRAMEWORK_IGNORE_PREFIXES.some((prefix) => lowerKey.startsWith(prefix))
+    ) {
+        return true;
+    }
+
+    const isAriaLabel = lowerKey === 'aria-label' || lowerKey === 'arialabel';
+    if (
+        (!isAriaLabel && ARIA_ATTRIBUTE_PATTERN.test(key)) ||
+        BUNDLED_IGNORE_ATTRS.has(lowerKey)
+    ) {
+        return true;
+    }
+
+    // Merge (union) window.udaSpecialNodes with the bundled ignore list so partial
+    // server configs never drop default layout, ARIA, or framework ignores.
+    const windowIgnoreAttrs: unknown =
+        typeof window !== 'undefined'
+            ? (
+                  window as {
+                      udaSpecialNodes?: {
+                          ignoreDuringCompare?: { attributes?: unknown };
+                      };
+                  }
+              )?.udaSpecialNodes?.ignoreDuringCompare?.attributes
+            : undefined;
+    if (
+        Array.isArray(windowIgnoreAttrs) &&
+        windowIgnoreAttrs.some(
+            (attr) =>
+                typeof attr === 'string' && attr.toLowerCase() === lowerKey,
+        )
+    ) {
         return true;
     }
 
     return DYNAMIC_IGNORE_TOKENS.some((token) => key.includes(token));
 };
+
+const differsOnlyInNumericSegments = (a: string, b: string): boolean => {
+    if (a === b) {
+        return false;
+    }
+    if (a.replace(/\d+/g, '') === b.replace(/\d+/g, '')) {
+        return true;
+    }
+    const trailingA = a.match(/\d+$/)?.[0];
+    const trailingB = b.match(/\d+$/)?.[0];
+    return (
+        trailingA !== undefined &&
+        trailingB !== undefined &&
+        trailingA !== trailingB
+    );
+};
+
+const isSelectNode = (node: unknown): boolean =>
+    hasOwn(node, 'nodeName') &&
+    typeof (node as { nodeName?: unknown }).nodeName === 'string' &&
+    (node as { nodeName: string }).nodeName.toUpperCase() === 'SELECT';
 
 const normalizeClassName = (value: string): string =>
     value
@@ -108,6 +177,9 @@ const compareMissingTextProperty = (
         match.matched++;
         return;
     }
+    if (key === 'innerText') {
+        match.count = match.count + nodeConfig.innerTextWeight;
+    }
     match.unmatched.push({
         key,
         compareNodeValues: candidateVal,
@@ -132,13 +204,18 @@ const comparePresentProperty = (
 
     if (
         key === 'innerText' &&
-        String(candidateVal).trim().toLowerCase() ===
-            String(recordedVal).trim().toLowerCase()
+        typeof candidateVal === 'string' &&
+        typeof recordedVal === 'string' &&
+        candidateVal.trim().toLowerCase() === recordedVal.trim().toLowerCase()
     ) {
-        UDAConsoleLogger.info(String(candidateVal).trim());
-        UDAConsoleLogger.info(String(recordedVal).trim());
-        match.innerTextFlag = true;
-        match.matched = match.matched + 1 + nodeConfig.innerTextWeight;
+        const trimmedRecorded = recordedVal.trim();
+        if (trimmedRecorded.length > 0) {
+            match.innerTextFlag = true;
+            match.count = match.count + nodeConfig.innerTextWeight;
+            match.matched = match.matched + 1 + nodeConfig.innerTextWeight;
+        } else {
+            match.matched++;
+        }
         return true;
     }
 
@@ -161,11 +238,13 @@ const comparePresentProperty = (
         if (
             typeof recordedVal === 'string' &&
             typeof candidateVal === 'string' &&
+            !differsOnlyInNumericSegments(recordedVal, candidateVal) &&
             jaroWinkler(recordedVal, candidateVal) > 0.9
         ) {
             match.matched++;
+            return true;
         }
-        return true;
+        return false;
     }
 
     return false;
@@ -206,6 +285,7 @@ const compareScalarProperty = (
     ) {
         if (key === 'innerText') {
             match.innerTextFlag = true;
+            match.count = match.count + nodeConfig.innerTextWeight;
             match.matched = match.matched + 1 + nodeConfig.innerTextWeight;
         } else {
             match.matched++;
@@ -219,6 +299,10 @@ const compareScalarProperty = (
     ) {
         match.matched++;
         return;
+    }
+
+    if (key === 'innerText') {
+        match.count = match.count + nodeConfig.innerTextWeight;
     }
 
     match.unmatched.push({
@@ -263,12 +347,26 @@ export const compareNodes = (
         innerChildNodes: 0,
     },
 ) => {
-    if (hasOwn(compareNode, 'childNodes')) {
+    const isSelectComparison =
+        isSelectNode(recordedNode) || isSelectNode(compareNode);
+
+    if (
+        !isSelectComparison &&
+        hasOwn(recordedNode, 'childNodes') &&
+        Array.isArray(recordedNode.childNodes)
+    ) {
         match.innerChildNodes =
-            match.innerChildNodes + compareNode.childNodes.length;
+            match.innerChildNodes + recordedNode.childNodes.length;
     }
 
     for (const key in recordedNode) {
+        if (
+            isSelectComparison &&
+            SELECT_VOLATILE_PROPERTIES.has(key.toLowerCase())
+        ) {
+            continue;
+        }
+
         if (shouldIgnoreAttribute(key)) {
             continue;
         }
