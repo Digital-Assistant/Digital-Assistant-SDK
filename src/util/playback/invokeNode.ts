@@ -12,6 +12,71 @@ import { addNotification } from '../notification';
 import { delay } from './delay';
 import { nodeConfig } from '../node';
 
+const DYNAMIC_STATE_CLASSES = new Set([
+    'ng-star-inserted',
+    'ng-valid',
+    'ng-invalid',
+    'ng-dirty',
+    'ng-touched',
+    'ng-untouched',
+    'ng-pristine',
+    'active',
+    'focus',
+    'hover',
+    'selected',
+    'open',
+    'show',
+]);
+
+/**
+ * Escapes a CSS identifier token using `CSS.escape` when available, or a
+ * CSSOM-compatible fallback for environments such as jsdom.
+ */
+const escapeCssIdentifier = (token: string): string => {
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(token);
+    }
+
+    const length = token.length;
+    let result = '';
+    for (let index = 0; index < length; index++) {
+        const codeUnit = token.charCodeAt(index);
+        if (codeUnit === 0x0000) {
+            result += '\uFFFD';
+            continue;
+        }
+        if (
+            (codeUnit >= 0x0001 && codeUnit <= 0x001f) ||
+            codeUnit === 0x007f ||
+            (index === 0 && codeUnit >= 0x0030 && codeUnit <= 0x0039) ||
+            (index === 1 &&
+                codeUnit >= 0x0030 &&
+                codeUnit <= 0x0039 &&
+                token.charCodeAt(0) === 0x002d)
+        ) {
+            result += `\\${codeUnit.toString(16)} `;
+            continue;
+        }
+        if (index === 0 && length === 1 && codeUnit === 0x002d) {
+            result += '\\-';
+            continue;
+        }
+        if (
+            codeUnit >= 0x0080 ||
+            codeUnit === 0x002d ||
+            codeUnit === 0x005f ||
+            (codeUnit >= 0x0030 && codeUnit <= 0x0039) ||
+            (codeUnit >= 0x0041 && codeUnit <= 0x005a) ||
+            (codeUnit >= 0x0061 && codeUnit <= 0x007a)
+        ) {
+            result += token.charAt(index);
+            continue;
+        }
+        result += `\\${token.charAt(index)}`;
+    }
+    return result;
+};
+
 export {
     getSelectedRecordFromStore,
     updateRecordToStore,
@@ -69,28 +134,33 @@ export const matchNode = async (recordedNode: any) => {
         | never[] = [];
     const originalElement = originalNode?.node;
 
-    // Attempt to find elements by class name if the original element is a common tag (span, div).
+    // Attempt to find elements by escaped AND class selector for common tags (span, div).
     if (
         originalElement?.nodeName &&
         nodeConfig.commonTags.includes(
             originalElement.nodeName.toLowerCase(),
         ) &&
-        originalElement?.className
+        typeof originalElement?.className === 'string' &&
+        originalElement.className.trim() !== ''
     ) {
-        let querySelector = '';
-        const classList = originalElement.className.split(' ');
-        for (const className of classList) {
-            if (className.trim() === '') {
-                continue;
+        const stableClasses = originalElement.className
+            .split(/\s+/)
+            .map((token) => token.trim())
+            .filter(
+                (token) =>
+                    token.length > 0 && !DYNAMIC_STATE_CLASSES.has(token),
+            );
+
+        if (stableClasses.length > 0) {
+            const tag = originalElement.nodeName.toLowerCase();
+            const escapedClasses = stableClasses.map(escapeCssIdentifier);
+            const selector = `${tag}.${escapedClasses.join('.')}`;
+            try {
+                clickObjects = document.querySelectorAll(selector);
+            } catch {
+                clickObjects = [];
             }
-            if (querySelector !== '') {
-                querySelector += ', ';
-            }
-            querySelector +=
-                originalElement.nodeName.toLowerCase() + '.' + className;
         }
-        if (querySelector)
-            clickObjects = document.querySelectorAll(querySelector);
     }
 
     // If no elements were found by class, fall back to finding all elements by tag name.

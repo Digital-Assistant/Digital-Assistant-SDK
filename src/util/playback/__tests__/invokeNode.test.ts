@@ -360,7 +360,7 @@ describe('invokeNode', () => {
             expect(result).toBe(true);
         });
 
-        it('should handle multiple class names separated by spaces', async () => {
+        it('should handle multiple class names separated by spaces with an AND selector', async () => {
             const matchingElement = document.createElement('div');
             originalNodeData.node.nodeName = 'DIV';
             originalNodeData.node.className = 'class-one class-two';
@@ -373,7 +373,7 @@ describe('invokeNode', () => {
             const result = await invokeNode.matchNode(recordedNode);
 
             expect(document.querySelectorAll).toHaveBeenCalledWith(
-                'div.class-one, div.class-two',
+                'div.class-one.class-two',
             );
             expect(result).toBe(true);
         });
@@ -455,6 +455,105 @@ describe('invokeNode', () => {
             expect(document.getElementsByTagName).toHaveBeenCalledWith(
                 'BUTTON',
             );
+        });
+
+        it('escapes Tailwind special-character classes and tries AND selector before tag fallback', async () => {
+            const tailwindClasses =
+                'flex hover:bg-blue-500 w-1/2 text-[14px] p-2.5 !mt-0';
+            const target = document.createElement('div');
+            target.className = tailwindClasses;
+            const distractor = document.createElement('div');
+            distractor.className = 'flex';
+            document.body.appendChild(distractor);
+            document.body.appendChild(target);
+
+            const nativeQuerySelectorAll =
+                Document.prototype.querySelectorAll.bind(document);
+            const seenSelectors: string[] = [];
+            document.querySelectorAll = jest.fn((selector: string) => {
+                seenSelectors.push(selector);
+                return nativeQuerySelectorAll(selector);
+            }) as unknown as typeof document.querySelectorAll;
+
+            try {
+                originalNodeData.node.nodeName = 'DIV';
+                originalNodeData.node.className = tailwindClasses;
+                (searchNodes as jest.Mock).mockResolvedValue(target);
+
+                const result = await invokeNode.matchNode(recordedNode);
+
+                expect(result).toBe(true);
+                expect(seenSelectors.length).toBeGreaterThanOrEqual(1);
+                // First selector must be an AND selector (not comma-separated OR) so target is matched without distractor
+                expect(seenSelectors[0]).not.toContain(',');
+                expect(seenSelectors[0].startsWith('div.')).toBe(true);
+                expect(document.getElementsByTagName).not.toHaveBeenCalled();
+                expect(matchAction).toHaveBeenCalledWith(
+                    target,
+                    recordedNode.node,
+                    recordedNode.selectedRecordingDetails,
+                );
+
+                // When no element matches the class selectors, fall back to tag lookup
+                target.className = 'other-class';
+                seenSelectors.length = 0;
+                (document.getElementsByTagName as jest.Mock).mockReturnValue([
+                    target,
+                ]);
+                const fallbackResult = await invokeNode.matchNode(recordedNode);
+                expect(fallbackResult).toBe(true);
+                expect(document.getElementsByTagName).toHaveBeenCalledWith(
+                    'DIV',
+                );
+            } finally {
+                distractor.remove();
+                target.remove();
+            }
+        });
+
+        it('strips dynamic state classes and falls back to getElementsByTagName if only dynamic classes remain or querySelectorAll throws', async () => {
+            const target = document.createElement('span');
+            originalNodeData.node.nodeName = 'SPAN';
+            originalNodeData.node.className =
+                'ng-star-inserted active hover focus selected open show badge-primary';
+
+            (document.querySelectorAll as jest.Mock).mockReturnValue([target]);
+            (searchNodes as jest.Mock).mockResolvedValue(target);
+
+            const result = await invokeNode.matchNode(recordedNode);
+            expect(result).toBe(true);
+            expect(document.querySelectorAll).toHaveBeenCalledWith(
+                'span.badge-primary',
+            );
+
+            // When only dynamic state classes are present, skip querySelectorAll and use getElementsByTagName
+            jest.clearAllMocks();
+            originalNodeData.node.className = 'ng-star-inserted active';
+            (document.getElementsByTagName as jest.Mock).mockReturnValue([
+                target,
+            ]);
+            (searchNodes as jest.Mock).mockResolvedValue(target);
+
+            const dynamicOnlyResult = await invokeNode.matchNode(recordedNode);
+            expect(dynamicOnlyResult).toBe(true);
+            expect(document.querySelectorAll).not.toHaveBeenCalled();
+            expect(document.getElementsByTagName).toHaveBeenCalledWith('SPAN');
+
+            // When querySelectorAll throws, catch cleanly and fall back to getElementsByTagName
+            jest.clearAllMocks();
+            originalNodeData.node.className = '2xl:flex';
+            (document.querySelectorAll as jest.Mock).mockImplementation(() => {
+                throw new Error('SyntaxError');
+            });
+            (document.getElementsByTagName as jest.Mock).mockReturnValue([
+                target,
+            ]);
+            (searchNodes as jest.Mock).mockResolvedValue(target);
+
+            const throwFallbackResult =
+                await invokeNode.matchNode(recordedNode);
+            expect(throwFallbackResult).toBe(true);
+            expect(document.getElementsByTagName).toHaveBeenCalledWith('SPAN');
         });
     });
 });

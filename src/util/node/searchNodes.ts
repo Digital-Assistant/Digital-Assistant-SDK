@@ -1,7 +1,7 @@
 import type { RecordedObjectData } from '../../models/RecordedObjectData';
 import { compareNodes } from './compareNodes';
-import { getClickedInputLabels } from './getClickedInputLabels';
 import { getObjData } from './getObjData';
+import { narrowCandidates, type RecordedNodeLike } from './narrowCandidates';
 import { nodeConfig } from './nodeConfig';
 import { processDistanceOfNodes } from './processDistanceOfNodes';
 
@@ -73,7 +73,7 @@ const addUniqueNode = (
 
 const disambiguateMatchedNodes = (
     matchNodes: HTMLElement[],
-    recordedNode: { clickednodename?: string },
+    recordedNode: RecordedNodeLike,
     recordedNodeData: RecordedObjectData,
 ): HTMLElement | null => {
     if (matchNodes.length === 0) {
@@ -84,21 +84,11 @@ const disambiguateMatchedNodes = (
         return matchNodes[0];
     }
 
-    const labelMatches = matchNodes.filter((matchNode) => {
-        if (!matchNode) {
-            return false;
-        }
-        const inputLabels = getClickedInputLabels(matchNode);
-        return (
-            inputLabels === recordedNode.clickednodename ||
-            Boolean(
-                matchNode.classList &&
-                matchNode.classList.contains('expand-button'),
-            )
-        );
-    });
-
-    const candidates = labelMatches.length > 0 ? labelMatches : matchNodes;
+    const candidates = narrowCandidates(
+        matchNodes,
+        recordedNode,
+        recordedNodeData,
+    );
 
     if (candidates.length === 1) {
         return candidates[0];

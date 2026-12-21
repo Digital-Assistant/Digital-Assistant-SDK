@@ -1,5 +1,11 @@
 import { compareNodes } from '../compareNodes';
 import { nodeConfig } from '../nodeConfig';
+import { searchNodes } from '../searchNodes';
+import * as domJSON from 'domjson';
+
+jest.mock('domjson', () => ({
+    toJSON: jest.fn(),
+}));
 
 describe('compareNodes', () => {
     beforeEach(() => {
@@ -126,13 +132,13 @@ describe('compareNodes', () => {
     it('should allow partial href matches and fuzzy id/name matches', () => {
         const node1 = {
             href: '/dashboard',
-            id: 'submit-button-1',
-            name: 'user_email_1',
+            id: 'submit-button-primary',
+            name: 'user_email_address',
         };
         const node2 = {
             href: 'https://example.com/dashboard',
-            id: 'submit-button-2',
-            name: 'user_email_2',
+            id: 'submit-button-primari',
+            name: 'user_email_addres',
         };
         const result = compareNodes(node1, node2);
         expect(result.matched).toBe(3);
@@ -227,7 +233,7 @@ describe('compareNodes', () => {
             expect(keysOf(result)).toEqual(['innerText', 'title']);
         });
 
-        it('uses a loaded window list instead of the bundled one', () => {
+        it('merges a loaded window list with the bundled one', () => {
             setSpecialNodes({
                 ignoreDuringCompare: { attributes: ['title'] },
             });
@@ -235,7 +241,330 @@ describe('compareNodes', () => {
                 { ...recorded, title: 'other', offsetWidth: 120 },
                 recorded,
             );
-            expect(keysOf(result)).toEqual(['offsetWidth']);
+            expect(keysOf(result)).toEqual([]);
+
+            const withTextDiff = compareNodes(
+                {
+                    ...recorded,
+                    title: 'other',
+                    offsetWidth: 120,
+                    innerText: 'Cancel',
+                },
+                recorded,
+            );
+            expect(keysOf(withTextDiff)).toEqual(['innerText']);
+        });
+    });
+
+    describe('Step 1 TDD playback matching fixes', () => {
+        it('matches a 0-child leaf exact match via searchNodes while rejecting a 5-attribute mismatch', async () => {
+            const exactIcon = document.createElement('i');
+            exactIcon.className = 'icon-edit';
+            exactIcon.title = 'Edit Profile';
+            exactIcon.id = 'edit-a';
+            exactIcon.setAttribute('name', 'edit');
+            exactIcon.setAttribute('role', 'button');
+
+            const mismatchedIcon = document.createElement('i');
+            mismatchedIcon.className = 'icon-delete';
+            mismatchedIcon.title = 'Delete Profile';
+            mismatchedIcon.id = 'del-z';
+            mismatchedIcon.setAttribute('name', 'delete');
+            mismatchedIcon.setAttribute('role', 'img');
+
+            const makeLeafSnapshot = (el: HTMLElement) => ({
+                nodeName: 'I',
+                className: el.className,
+                title: el.title,
+                id: el.id,
+                name: el.getAttribute('name'),
+                role: el.getAttribute('role'),
+                innerText: '',
+                childNodes: [],
+            });
+
+            const exactSnapshot = makeLeafSnapshot(exactIcon);
+            const exactScore = compareNodes(exactSnapshot, {
+                ...exactSnapshot,
+            });
+            expect(exactScore.matched).toBe(exactScore.count);
+
+            const toJsonSpy = jest
+                .spyOn(domJSON, 'toJSON')
+                .mockImplementation((node: unknown) => ({
+                    node: makeLeafSnapshot(node as HTMLElement),
+                }));
+
+            try {
+                const recordedNode = {
+                    index: 0,
+                    node: {
+                        objectdata: JSON.stringify({
+                            node: exactSnapshot,
+                            meta: {},
+                        }),
+                        clickednodename: 'Edit Profile',
+                    },
+                };
+
+                // Exact 0-child leaf must pass isCandidateScoreMatch inside searchNodes
+                const exactResult = await searchNodes(recordedNode, [
+                    { node: exactIcon },
+                ]);
+                expect(exactResult).toBe(exactIcon);
+
+                // 5-attribute mismatch on a 0-child leaf must fail isCandidateScoreMatch
+                const mismatchResult = await searchNodes(recordedNode, [
+                    { node: mismatchedIcon },
+                ]);
+                expect(mismatchResult).toBeNull();
+            } finally {
+                toJsonSpy.mockRestore();
+            }
+        });
+
+        it('computes innerChildNodes from the recorded node rather than candidate children', () => {
+            const recordedNode = {
+                nodeName: 'DIV',
+                innerText: 'Save',
+                childNodes: [{ nodeName: '#text', nodeValue: 'Save' }],
+            };
+            const inflatedCandidate = {
+                nodeName: 'DIV',
+                innerText: 'Save',
+                childNodes: Array.from({ length: 10 }, () => ({
+                    nodeName: '#text',
+                    nodeValue: 'Save',
+                })),
+            };
+
+            const result = compareNodes(inflatedCandidate, recordedNode);
+            expect(result.innerChildNodes).toBe(1);
+        });
+
+        it('ignores dynamic childNodes and option-derived volatile properties on <SELECT> elements while preserving name/id discrimination', () => {
+            const recordedSelect = {
+                nodeName: 'SELECT',
+                name: 'country',
+                id: 'country-select',
+                innerText: 'US\nCA',
+                outerText: 'US\nCA',
+                textContent: 'USCA',
+                childElementCount: 2,
+                length: 2,
+                selectedIndex: 0,
+                value: 'US',
+                options: ['US', 'CA'],
+                selectedOptions: ['US'],
+                childNodes: [
+                    { nodeName: 'OPTION', value: 'US' },
+                    { nodeName: 'OPTION', value: 'CA' },
+                ],
+                attributes: { name: 'country', id: 'country-select' },
+            };
+            const updatedSelect = {
+                nodeName: 'SELECT',
+                name: 'country',
+                id: 'country-select',
+                innerText: 'US\nCA\nUK\nDE\nFR\nJP\nIN',
+                outerText: 'US\nCA\nUK\nDE\nFR\nJP\nIN',
+                textContent: 'USCAUKDEFRJPIN',
+                childElementCount: 7,
+                length: 7,
+                selectedIndex: 3,
+                value: 'DE',
+                options: ['US', 'CA', 'UK', 'DE', 'FR', 'JP', 'IN'],
+                selectedOptions: ['DE'],
+                childNodes: [
+                    { nodeName: 'OPTION', value: 'US' },
+                    { nodeName: 'OPTION', value: 'CA' },
+                    { nodeName: 'OPTION', value: 'UK' },
+                    { nodeName: 'OPTION', value: 'DE' },
+                    { nodeName: 'OPTION', value: 'FR' },
+                    { nodeName: 'OPTION', value: 'JP' },
+                    { nodeName: 'OPTION', value: 'IN' },
+                ],
+                attributes: { name: 'country', id: 'country-select' },
+            };
+
+            const matchedResult = compareNodes(updatedSelect, recordedSelect);
+            expect(matchedResult.unmatched).toEqual([]);
+            expect(matchedResult.matched).toBe(matchedResult.count);
+
+            const differentSelect = {
+                ...updatedSelect,
+                name: 'currency',
+                id: 'currency-select',
+                attributes: { name: 'currency', id: 'currency-select' },
+            };
+            const mismatchedResult = compareNodes(
+                differentSelect,
+                recordedSelect,
+            );
+            expect(mismatchedResult.matched).toBeLessThan(
+                mismatchedResult.count,
+            );
+            expect(
+                mismatchedResult.unmatched.map((u: { key: string }) => u.key),
+            ).toEqual(expect.arrayContaining(['name', 'id']));
+        });
+
+        it('does not count sequential IDs (mat-input-1 vs mat-input-2) as matched', () => {
+            const result = compareNodes(
+                { id: 'mat-input-1' },
+                { id: 'mat-input-2' },
+            );
+            expect(result.matched).toBe(0);
+        });
+
+        it('applies case-insensitive ignore list and merges window.udaSpecialNodes with bundled specialNodes', () => {
+            const recorded = {
+                nodeName: 'BUTTON',
+                tabIndex: 0,
+                ariaLabel: 'Save',
+                ariaSelected: 'false',
+                ariaChecked: 'false',
+                ariaHidden: 'true',
+                isContentEditable: false,
+                __reactFiber$abc: { tag: 5 },
+                __ngContext__: 1,
+                offsetWidth: 100,
+                'data-custom-ignore': 'v1',
+            };
+            const candidate = {
+                nodeName: 'BUTTON',
+                tabIndex: 1,
+                ariaLabel: 'Save',
+                ariaSelected: 'true',
+                ariaChecked: 'true',
+                ariaHidden: 'false',
+                isContentEditable: true,
+                __reactFiber$abc: { tag: 9 },
+                __ngContext__: 2,
+                offsetWidth: 240,
+                'data-custom-ignore': 'v2',
+            };
+
+            // When window.udaSpecialNodes only specifies one custom attr, default ignored attrs must still be ignored
+            Object.defineProperty(window, 'udaSpecialNodes', {
+                value: {
+                    ignoreDuringCompare: {
+                        attributes: ['data-custom-ignore'],
+                    },
+                },
+                writable: true,
+                configurable: true,
+            });
+
+            const result = compareNodes(candidate, recorded);
+            expect(result.unmatched).toEqual([]);
+            expect(result.matched).toBe(result.count);
+
+            const iconButtonA = {
+                nodeName: 'BUTTON',
+                ariaLabel: 'Edit item',
+                attributes: { 'aria-label': 'Edit item' },
+            };
+            const iconButtonB = {
+                nodeName: 'BUTTON',
+                ariaLabel: 'Delete item',
+                attributes: { 'aria-label': 'Delete item' },
+            };
+            const iconResult = compareNodes(iconButtonB, iconButtonA);
+            expect(
+                iconResult.unmatched.map((u: { key: string }) => u.key),
+            ).toEqual(['ariaLabel', 'aria-label']);
+        });
+
+        it('does not treat null or undefined innerText as non-empty string innerText match', () => {
+            const nullResult = compareNodes(
+                { innerText: null },
+                { innerText: null },
+            );
+            expect(nullResult.innerTextFlag).toBe(false);
+            expect(nullResult.count).toBe(1);
+            expect(nullResult.matched).toBe(1);
+            expect(nullResult.unmatched).toEqual([]);
+
+            const undefinedResult = compareNodes(
+                { innerText: undefined },
+                { innerText: undefined },
+            );
+            expect(undefinedResult.innerTextFlag).toBe(false);
+            expect(undefinedResult.count).toBe(1);
+            expect(undefinedResult.matched).toBe(1);
+            expect(undefinedResult.unmatched).toEqual([]);
+        });
+
+        it('preserves matched === count invariant for non-empty innerText matches and personal nodes while weighting innerText mismatches', () => {
+            const matchedText = compareNodes(
+                { innerText: 'Save' },
+                { innerText: 'Save' },
+            );
+            expect(matchedText.count).toBe(1 + nodeConfig.innerTextWeight);
+            expect(matchedText.matched).toBe(1 + nodeConfig.innerTextWeight);
+            expect(matchedText.innerTextFlag).toBe(true);
+
+            const mismatchedText = compareNodes(
+                { innerText: 'Cancel' },
+                { innerText: 'Save' },
+            );
+            expect(mismatchedText.count).toBe(1 + nodeConfig.innerTextWeight);
+            expect(mismatchedText.matched).toBe(0);
+            expect(mismatchedText.innerTextFlag).toBe(false);
+
+            const personal = compareNodes(
+                { innerText: 'Alice', src: 'a.png' },
+                { innerText: 'Bob', src: 'b.png' },
+                true,
+            );
+            expect(personal.matched).toBe(personal.count);
+        });
+
+        it('rejects sequential name and mid-string numeric ID collisions and records them as unmatched', () => {
+            const seqName = compareNodes(
+                { name: 'row-btn-1' },
+                { name: 'row-btn-2' },
+            );
+            expect(seqName.matched).toBe(0);
+            expect(seqName.unmatched).toHaveLength(1);
+
+            const midNumId = compareNodes(
+                { id: 'row-1-col-2' },
+                { id: 'row-1-col-3' },
+            );
+            expect(midNumId.matched).toBe(0);
+            expect(midNumId.unmatched).toHaveLength(1);
+        });
+
+        it('ignores framework prefixes and case-insensitive window ignore attributes', () => {
+            Object.defineProperty(window, 'udaSpecialNodes', {
+                value: {
+                    ignoreDuringCompare: {
+                        attributes: ['DATA-CUSTOM-ATTR'],
+                    },
+                },
+                writable: true,
+                configurable: true,
+            });
+            const result = compareNodes(
+                {
+                    nodeName: 'DIV',
+                    __reactProps$123: { a: 1 },
+                    __vue__: { b: 1 },
+                    '_nghost-xyz': '',
+                    'data-custom-attr': 'v1',
+                },
+                {
+                    nodeName: 'DIV',
+                    __reactProps$123: { a: 2 },
+                    __vue__: { b: 2 },
+                    '_nghost-xyz': 'x',
+                    'data-custom-attr': 'v2',
+                },
+            );
+            expect(result.unmatched).toEqual([]);
+            expect(result.matched).toBe(result.count);
         });
     });
 });
