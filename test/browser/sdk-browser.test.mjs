@@ -608,16 +608,14 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
                     const matched = [];
                     for (const [id, inputType] of steps) {
                         const element = document.getElementById(id);
-                        const objectdata = JSON.stringify({
-                            meta: { inputType },
-                            node: {
-                                nodeName: element.nodeName,
-                                offset: sdk.getAbsoluteOffsets(element),
-                            },
+                        const savedStep = await sdk.saveClickData(element, id, {
+                            inputType,
+                            slowPlaybackTime: '0',
                         });
                         matched.push(
                             await sdk.matchNode({
-                                node: { objectdata },
+                                index: 0,
+                                node: savedStep,
                                 selectedRecordingDetails,
                             }),
                         );
@@ -2331,6 +2329,110 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
                 assert.deepEqual(squeezeOutcome.clicked, []);
                 assert.equal(resizeOutcome.matched, false);
                 assert.deepEqual(resizeOutcome.clicked, []);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '25. Playback never bypasses content checks via node.offset or single-axis x||y alignment',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.id = 'offset-guard-lab';
+                    container.style.position = 'relative';
+
+                    const saveBtn = document.createElement('button');
+                    saveBtn.type = 'button';
+                    saveBtn.id = 'offset-save-btn';
+                    saveBtn.className = 'offset-btn';
+                    saveBtn.innerHTML =
+                        '<i class="icon"></i><span>Save Item</span>';
+                    container.appendChild(saveBtn);
+                    document.body.prepend(container);
+
+                    const saved = await sdk.saveClickData(
+                        saveBtn,
+                        'Save Item',
+                        { slowPlaybackTime: '0' },
+                    );
+                    const originalOffsets = sdk.getAbsoluteOffsets(saveBtn);
+
+                    // Replace Save with Cancel at the EXACT same (x, y) coordinates and inject node.offset
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.type = 'button';
+                    cancelBtn.id = 'offset-cancel-btn';
+                    cancelBtn.className = 'offset-btn';
+                    cancelBtn.innerHTML =
+                        '<i class="icon"></i><span>Cancel Item</span>';
+                    saveBtn.replaceWith(cancelBtn);
+
+                    const injectedObj = JSON.parse(saved.objectdata);
+                    delete injectedObj.locator;
+                    injectedObj.node.offset = originalOffsets;
+
+                    const clicked = [];
+                    cancelBtn.addEventListener('click', () =>
+                        clicked.push('cancel'),
+                    );
+
+                    const offsetBypassMatched = await sdk.matchNode({
+                        index: 0,
+                        node: {
+                            ...saved,
+                            clickedpath: '',
+                            objectdata: JSON.stringify(injectedObj),
+                        },
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    // Single-axis x == x || y == y check in processDistanceOfNodes:
+                    // 3 stacked buttons share the same x; recording btn3 must NOT short-circuit to btn1.
+                    const col = document.createElement('div');
+                    col.style.display = 'flex';
+                    col.style.flexDirection = 'column';
+                    col.style.gap = '60px';
+                    const colBtns = ['row-1', 'row-2', 'row-3'].map((name) => {
+                        const b = document.createElement('button');
+                        b.type = 'button';
+                        b.textContent = 'Select';
+                        b.dataset.name = name;
+                        col.appendChild(b);
+                        return b;
+                    });
+                    container.appendChild(col);
+
+                    const selectedRef = {
+                        nodeInfo: sdk.getNodeInfo(colBtns[2]),
+                        offset: sdk.getAbsoluteOffsets(colBtns[2]),
+                    };
+                    const picked = sdk.processDistanceOfNodes(
+                        colBtns,
+                        selectedRef,
+                    );
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return {
+                        offsetBypassMatched,
+                        clicked,
+                        pickedName: picked ? picked.dataset.name : null,
+                    };
+                });
+
+                assert.equal(outcome.offsetBypassMatched, false);
+                assert.deepEqual(outcome.clicked, []);
+                assert.equal(outcome.pickedName, 'row-3');
                 assert.deepEqual(pageErrors, []);
                 assert.deepEqual(consoleErrors, []);
             } finally {

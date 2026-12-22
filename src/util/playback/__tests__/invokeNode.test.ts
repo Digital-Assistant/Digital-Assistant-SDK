@@ -5,12 +5,7 @@ import * as invokeNode from '../invokeNode';
 import { StorageUtil } from '../../storage';
 import { CONFIG } from '../../../config';
 import { removeToolTip, addNotification } from '../../notification';
-import {
-    trigger,
-    getObjData,
-    getAbsoluteOffsets,
-    searchNodes,
-} from '../../node';
+import { trigger, getObjData, searchNodes } from '../../node';
 import { delay } from '../delay';
 import { matchAction } from '../matchAction';
 
@@ -26,8 +21,6 @@ jest.mock('../../notification', () => ({
 }));
 jest.mock('../../node', () => ({
     getObjData: jest.fn(),
-    getAbsoluteOffsets: jest.fn(),
-    processDistanceOfNodes: jest.fn(),
     searchNodes: jest.fn(),
     trigger: jest.fn(),
     nodeConfig: {
@@ -254,41 +247,33 @@ describe('invokeNode', () => {
             expect(delay).toHaveBeenCalledWith(2000);
         });
 
-        it('should find an exact match using offsets', async () => {
-            const matchingElement = document.createElement('button');
+        it('should not bypass searchNodes even when recorded node carries node.offset', async () => {
+            const elementAtOldCoords = document.createElement('button');
             originalNodeData.node.offset = { x: 100, y: 150 };
 
             (document.getElementsByTagName as jest.Mock).mockReturnValue([
-                matchingElement,
+                elementAtOldCoords,
             ]);
-            (getAbsoluteOffsets as jest.Mock).mockReturnValue({
-                x: 100,
-                y: 150,
-            });
+            (searchNodes as jest.Mock).mockResolvedValue(null);
 
             const result = await invokeNode.matchNode(recordedNode);
 
-            expect(matchAction).toHaveBeenCalledWith(
-                matchingElement,
-                recordedNode.node,
-                recordedNode.selectedRecordingDetails,
-            );
-            expect(result).toBe(true);
+            expect(searchNodes).toHaveBeenCalledWith(recordedNode, [
+                { nodeName: 'BUTTON', node: elementAtOldCoords },
+            ]);
+            expect(matchAction).not.toHaveBeenCalled();
+            expect(result).toBe(false);
         });
 
         it('should pass selectedRecordingDetails to matchAction', async () => {
             const matchingElement = document.createElement('button');
             const customRecordingDetails = { id: 'custom-rec', custom: true };
             recordedNode.selectedRecordingDetails = customRecordingDetails;
-            originalNodeData.node.offset = { x: 100, y: 150 };
 
             (document.getElementsByTagName as jest.Mock).mockReturnValue([
                 matchingElement,
             ]);
-            (getAbsoluteOffsets as jest.Mock).mockReturnValue({
-                x: 100,
-                y: 150,
-            });
+            (searchNodes as jest.Mock).mockResolvedValue(matchingElement);
 
             await invokeNode.matchNode(recordedNode);
 
@@ -299,15 +284,14 @@ describe('invokeNode', () => {
             );
         });
 
-        it('should use searchNodes as a fallback if no other match is found', async () => {
-            const nonMatchingElement = document.createElement('button');
+        it('should use searchNodes to resolve matching elements', async () => {
+            const candidateElement = document.createElement('button');
             const finalElement = document.createElement('button');
 
             (document.getElementsByTagName as jest.Mock).mockReturnValue([
-                nonMatchingElement,
+                candidateElement,
             ]);
-            (getAbsoluteOffsets as jest.Mock).mockReturnValue({ x: 0, y: 0 }); // No offset match
-            (searchNodes as jest.Mock).mockReturnValue(finalElement);
+            (searchNodes as jest.Mock).mockResolvedValue(finalElement);
 
             const result = await invokeNode.matchNode(recordedNode);
 
@@ -415,16 +399,12 @@ describe('invokeNode', () => {
 
         it('should handle undefined selectedRecordingDetails', async () => {
             const matchingElement = document.createElement('button');
-            originalNodeData.node.offset = { x: 100, y: 150 };
             recordedNode.selectedRecordingDetails = undefined;
 
             (document.getElementsByTagName as jest.Mock).mockReturnValue([
                 matchingElement,
             ]);
-            (getAbsoluteOffsets as jest.Mock).mockReturnValue({
-                x: 100,
-                y: 150,
-            });
+            (searchNodes as jest.Mock).mockResolvedValue(matchingElement);
 
             const result = await invokeNode.matchNode(recordedNode);
 
@@ -591,7 +571,7 @@ describe('invokeNode', () => {
             );
         });
 
-        it('skips excluded elements (#udan-react-root, .uda_exclude, [inert]) even on exact-offset match', async () => {
+        it('skips excluded elements (#udan-react-root, .uda_exclude, [inert]) before searchNodes', async () => {
             const udaRoot = document.createElement('div');
             udaRoot.id = 'udan-react-root';
             const excludedBtn = document.createElement('button');
@@ -599,14 +579,9 @@ describe('invokeNode', () => {
             document.body.appendChild(udaRoot);
 
             try {
-                originalNodeData.node.offset = { x: 100, y: 150 };
                 (document.getElementsByTagName as jest.Mock).mockReturnValue([
                     excludedBtn,
                 ]);
-                (getAbsoluteOffsets as jest.Mock).mockReturnValue({
-                    x: 100,
-                    y: 150,
-                });
                 (searchNodes as jest.Mock).mockResolvedValue(null);
 
                 const result = await invokeNode.matchNode(recordedNode);
