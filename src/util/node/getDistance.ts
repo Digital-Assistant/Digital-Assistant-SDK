@@ -6,6 +6,7 @@ import { UDAConsoleLogger } from '../error/error-log';
  * based on their respective document sizes to ensure consistency across
  * different screen resolutions and document layouts.
  *
+ * @deprecated Use `rankByPosition` or `processDistanceOfNodes` instead.
  * @param {object} node1 - The first node object, expected to have `nodePagePosition` and `screenSize.page` properties.
  * @param {object} node2 - The second node object, expected to have `nodePagePosition` and `screenSize.page` properties.
  * @returns {number} The calculated Euclidean distance between the two nodes.

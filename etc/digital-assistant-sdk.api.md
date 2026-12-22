@@ -885,7 +885,7 @@ export const getCurrentPlayItem: () => any;
 // @public
 export const getDirectInnerText: (element: unknown) => string;
 
-// @public
+// @public @deprecated
 export const getDistance: (node1: any, node2: any) => number;
 
 // @public
@@ -1187,7 +1187,7 @@ export interface ProblemDetails {
 }
 
 // @public
-export const processDistanceOfNodes: (matchingNodes: any, selectedNode: any) => any;
+export const processDistanceOfNodes: (matchingNodes: any, selectedNode: any, recordedLocator?: RecordedNodeLocator | null) => any;
 
 // @public
 export const processNodeForClickData: (node: Node) => Promise<RecordedObjectData>;
@@ -1232,9 +1232,75 @@ export interface RecordedElementSelection {
 }
 
 // @public
+export interface RecordedNodeLocator {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    context?: RecordedNodeLocatorContext;
+    // (undocumented)
+    cssPath?: string;
+    // (undocumented)
+    geometry?: RecordedNodeLocatorGeometry;
+    // (undocumented)
+    semantic?: RecordedNodeLocatorSemantic;
+    // (undocumented)
+    version?: number;
+}
+
+// @public
+export interface RecordedNodeLocatorContext {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    rowTextHash?: string;
+    // (undocumented)
+    siblingIndex?: number;
+    // (undocumented)
+    siblingTotal?: number;
+}
+
+// @public
+export interface RecordedNodeLocatorGeometry {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    bodyRectWidth?: number;
+    // (undocumented)
+    height?: number;
+    // (undocumented)
+    positionMode?: 'fixed' | 'sticky' | 'static';
+    // (undocumented)
+    width?: number;
+}
+
+// @public
+export interface RecordedNodeLocatorSemantic {
+    // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
+    ariaRole?: string;
+    // (undocumented)
+    dynamicId?: boolean;
+    // (undocumented)
+    hrefPathname?: string;
+    // (undocumented)
+    name?: string;
+    // (undocumented)
+    stableId?: string;
+    // (undocumented)
+    testId?: string;
+    // (undocumented)
+    testIdAttr?: string;
+    // (undocumented)
+    title?: string;
+}
+
+// @public
 export interface RecordedObjectData {
     // (undocumented)
     [key: string]: unknown;
+    // (undocumented)
+    locator?: RecordedNodeLocator | null;
     // (undocumented)
     meta?: RecordedStepMeta | null;
     // (undocumented)
@@ -1259,6 +1325,10 @@ export interface RecordedStepMeta {
     inputTypeDescription?: string;
     // (undocumented)
     isPersonal?: boolean;
+    // (undocumented)
+    locatorVersion?: number;
+    // (undocumented)
+    originalLabel?: string;
     // (undocumented)
     selectedElement?: RecordedElementSelection | null;
     // (undocumented)

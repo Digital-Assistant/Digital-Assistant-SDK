@@ -447,6 +447,7 @@ describe('Tolerant reader: typed recording and step-editing models', () => {
             expect(sent.addedLater).toEqual(EXTRA.addedLater);
             expect(parse(sent.objectdata).meta).toEqual({
                 displayText: 'Cancel order',
+                originalLabel: 'Cancel',
                 slowPlaybackTime: 4,
                 skipDuringPlay: false,
                 isPersonal: false,

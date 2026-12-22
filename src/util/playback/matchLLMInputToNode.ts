@@ -1,3 +1,4 @@
+import type { RecordedNodeLocator } from '../../models/RecordedObjectData';
 import { UDAConsoleLogger } from '../error';
 import { getAbsoluteOffsets, processDistanceOfNodes } from '../node';
 import { addToolTip } from '../notification';
@@ -22,6 +23,7 @@ interface RecordedElementSnapshot {
 interface RecordedNodePayload {
     meta?: { inputType?: string };
     node?: RecordedElementSnapshot;
+    locator?: RecordedNodeLocator | null;
 }
 
 interface RecordingDetailsWithInputs {
@@ -195,6 +197,7 @@ const applyLlmValueToControl = (
 const findFallbackElementByTextAndDistance = (
     originalElement: RecordedElementSnapshot | undefined,
     inputValue: string,
+    recordedLocator?: RecordedNodeLocator | null,
 ): HTMLElement | null => {
     if (!originalElement?.nodeName) {
         return null;
@@ -232,7 +235,16 @@ const findFallbackElementByTextAndDistance = (
     }
 
     if (matchedElements.length > 1) {
-        return processDistanceOfNodes(matchedElements, originalElement);
+        return (
+            (recordedLocator
+                ? processDistanceOfNodes(
+                      matchedElements,
+                      originalElement,
+                      recordedLocator,
+                  )
+                : processDistanceOfNodes(matchedElements, originalElement)) ||
+            null
+        );
     }
 
     return null;
@@ -283,6 +295,7 @@ export const matchLLMInputToNode = (
         const finalMatchElement = findFallbackElementByTextAndDistance(
             recordedNodeData?.node,
             llmInput.InputValue,
+            recordedNodeData?.locator,
         );
 
         if (!finalMatchElement) {

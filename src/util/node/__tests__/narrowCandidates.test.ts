@@ -330,6 +330,70 @@ describe('narrowCandidates', () => {
         expect(result).toEqual([b1, b2]);
     });
 
+    it('narrows identical siblings using v2 locator rowTextHash (unless isPersonal) and siblingIndex when total is unchanged', () => {
+        document.body.innerHTML = `
+            <table>
+                <tbody>
+                    <tr><td>Row A</td><td><button type="button">Edit</button></td></tr>
+                    <tr><td>Row B</td><td><button type="button">Edit</button></td></tr>
+                </tbody>
+            </table>
+        `;
+        const buttons = Array.from(document.querySelectorAll('button'));
+        getClickedInputLabelsSpy.mockReturnValue('Edit');
+
+        const { computeRowTextHash } = jest.requireActual('../nodeLocator');
+        const hashB = computeRowTextHash(buttons[1]);
+
+        const byHash = narrowCandidates(
+            buttons,
+            { node: { clickednodename: 'Edit' } },
+            {
+                node: { nodeName: 'BUTTON' },
+                locator: { context: { rowTextHash: hashB } },
+            },
+            false,
+        );
+        expect(byHash).toEqual([buttons[1]]);
+
+        // When isPersonal is true, rowTextHash is ignored
+        const skippedWhenPersonal = narrowCandidates(
+            buttons,
+            { node: { clickednodename: 'Edit' } },
+            {
+                node: { nodeName: 'BUTTON' },
+                locator: { context: { rowTextHash: hashB } },
+            },
+            true,
+        );
+        expect(skippedWhenPersonal).toEqual(buttons);
+
+        // siblingIndex narrows only when siblingTotal matches current page total
+        const bySiblingIndex = narrowCandidates(
+            buttons,
+            { node: { clickednodename: 'Edit' } },
+            {
+                node: { nodeName: 'BUTTON' },
+                locator: { context: { siblingIndex: 1, siblingTotal: 2 } },
+            },
+            false,
+        );
+        expect(bySiblingIndex).toEqual([buttons[1]]);
+
+        // If siblingTotal changed (e.g. rows inserted), siblingIndex does not misfire
+        const totalChanged = narrowCandidates(
+            buttons,
+            { node: { clickednodename: 'Edit' } },
+            {
+                node: { nodeName: 'BUTTON' },
+                locator: { context: { siblingIndex: 0, siblingTotal: 5 } },
+            },
+            false,
+        );
+        expect(totalChanged).toEqual(buttons);
+        document.body.innerHTML = '';
+    });
+
     describe('contradictsAllRecordedAttributes', () => {
         it('returns true when candidate contradicts every recorded identifying attribute', () => {
             const wrongBtn = document.createElement('button');

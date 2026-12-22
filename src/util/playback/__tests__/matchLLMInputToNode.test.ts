@@ -357,6 +357,24 @@ describe('matchLLMInputToNode', () => {
         expect(result).toBe(true);
     });
 
+    it('should return false cleanly when processDistanceOfNodes stops as ambiguous (false/null)', () => {
+        document.body.innerHTML = `<div>Choice</div><div>Choice</div>`;
+        (processDistanceOfNodes as jest.Mock).mockReturnValue(false);
+        const details = makeRecordingDetails([
+            { Input: 'option', InputValue: 'Choice', found: true },
+        ]);
+
+        const result = matchLLMInputToNode(
+            document.createElement('div'),
+            makeSelectedNode('option'),
+            details,
+            500,
+        );
+
+        expect(result).toBe(false);
+        expect(invokeNextNode).not.toHaveBeenCalled();
+    });
+
     it('should return false when neither control nor fallback element matches', () => {
         document.body.innerHTML = `<div>Other</div>`;
         const node = document.createElement('input');

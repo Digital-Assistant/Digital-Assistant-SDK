@@ -16,6 +16,7 @@ import type {
     UserClickNode,
 } from '../models/RecordingModels';
 import { getObjData } from '../util/node/getObjData';
+import { stripPersonalLocatorFields } from '../util/node/nodeLocator';
 import {
     validateDelayTime,
     validateStepName,
@@ -139,6 +140,9 @@ export const updateStepMetadata = <
 
         // Update the metadata
         nodeData.meta[metaKey] = value;
+        if (metaKey === 'isPersonal' && Boolean(value)) {
+            stripPersonalLocatorFields(nodeData);
+        }
 
         // Update the objectdata
         updatedRecordData[index] = {
@@ -212,6 +216,9 @@ export const togglePersonalInfo = <
         }
 
         nodeData.meta.isPersonal = !nodeData.meta.isPersonal;
+        if (nodeData.meta.isPersonal) {
+            stripPersonalLocatorFields(nodeData);
+        }
 
         updatedRecordData[index] = {
             ...updatedRecordData[index],
@@ -428,6 +435,21 @@ export const saveStepChanges = async <
             nodeData.meta = {};
         }
 
+        const existingClickedName = updatedRecordData[index]?.clickednodename;
+        const existingDisplayText =
+            typeof nodeData.meta.displayText === 'string'
+                ? nodeData.meta.displayText.trim().toLowerCase()
+                : '';
+        if (
+            (typeof nodeData.meta.originalLabel !== 'string' ||
+                nodeData.meta.originalLabel.trim() === '') &&
+            typeof existingClickedName === 'string' &&
+            existingClickedName.trim() !== '' &&
+            existingClickedName.trim().toLowerCase() !== existingDisplayText
+        ) {
+            nodeData.meta.originalLabel = existingClickedName;
+        }
+
         nodeData.meta.displayText = stepEditValue;
 
         // Apply additional metadata fields if provided
@@ -437,6 +459,9 @@ export const saveStepChanges = async <
             nodeData.meta.skipDuringPlay = skipDuringPlay;
         if (isPersonal !== undefined) nodeData.meta.isPersonal = isPersonal;
         if (tooltipInfo !== undefined) nodeData.meta.tooltipInfo = tooltipInfo;
+        if (nodeData.meta.isPersonal) {
+            stripPersonalLocatorFields(nodeData);
+        }
 
         // Convert back to string and update the objectdata
         updatedRecordData[index] = {

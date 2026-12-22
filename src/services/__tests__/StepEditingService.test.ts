@@ -2,6 +2,7 @@ import {
     validateStepNameWithProfanity,
     updateStepMetadata,
     saveStepChanges,
+    togglePersonalInfo,
     toggleSkipDuringPlay,
 } from '../StepEditingService';
 import {
@@ -157,6 +158,76 @@ describe('StepEditingService', () => {
             expect(result.success).toBe(true);
             expect(result.data?.[0]?.clickednodename).toBe('new name');
             expect(updateRecordClicks).not.toHaveBeenCalled();
+        });
+
+        it('preserves meta.originalLabel on rename and strips locator.context.rowTextHash when marked isPersonal', async () => {
+            const recordData = [
+                {
+                    objectdata: JSON.stringify({
+                        meta: { isPersonal: false },
+                        locator: {
+                            version: 2,
+                            context: {
+                                rowTextHash: 'sha256:secret',
+                                siblingIndex: 0,
+                                siblingTotal: 2,
+                            },
+                        },
+                    }),
+                    clickednodename: 'Save',
+                },
+            ];
+
+            const saved = await saveStepChanges({
+                recordData,
+                index: 0,
+                stepEditValue: 'Click Save to submit',
+                isUpdateMode: false,
+                isPersonal: true,
+            });
+            expect(saved.success).toBe(true);
+            const savedObj = JSON.parse(saved.data?.[0]?.objectdata ?? '{}');
+            expect(savedObj.meta.originalLabel).toBe('Save');
+            expect(savedObj.meta.displayText).toBe('Click Save to submit');
+            expect(savedObj.locator.context.rowTextHash).toBeUndefined();
+            expect(savedObj.locator.context.siblingIndex).toBe(0);
+
+            // togglePersonalInfo also strips rowTextHash when toggling isPersonal to true
+            const toggled = togglePersonalInfo(recordData, 0);
+            const toggledObj = JSON.parse(toggled[0].objectdata);
+            expect(toggledObj.meta.isPersonal).toBe(true);
+            expect(toggledObj.locator.context.rowTextHash).toBeUndefined();
+
+            // updateStepMetadata strips rowTextHash when setting isPersonal=true
+            const updatedMeta = updateStepMetadata({
+                recordData,
+                index: 0,
+                metaKey: 'isPersonal',
+                value: true,
+            });
+            const updatedMetaObj = JSON.parse(updatedMeta[0].objectdata);
+            expect(updatedMetaObj.locator.context.rowTextHash).toBeUndefined();
+
+            // Re-editing a legacy step whose clickednodename already equals displayText must not backfill originalLabel
+            const legacyEdited = [
+                {
+                    objectdata: JSON.stringify({
+                        meta: { displayText: 'Legacy Custom Name' },
+                    }),
+                    clickednodename: 'Legacy Custom Name',
+                },
+            ];
+            const reEdited = await saveStepChanges({
+                recordData: legacyEdited,
+                index: 0,
+                stepEditValue: 'Another Custom Name',
+                isUpdateMode: false,
+            });
+            const reEditedObj = JSON.parse(
+                reEdited.data?.[0]?.objectdata ?? '{}',
+            );
+            expect(reEditedObj.meta.originalLabel).toBeUndefined();
+            expect(reEditedObj.meta.displayText).toBe('Another Custom Name');
         });
     });
 });
