@@ -1850,4 +1850,492 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
             }
         },
     );
+
+    await t.test(
+        '20. Legacy playback picks exact row when page height doubles (no page.height Y scaling)',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                await page.setViewportSize({ width: 1280, height: 800 });
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const list = document.createElement('div');
+                    list.id = 'dynamic-height-list';
+                    const addRow = (idx) => {
+                        const row = document.createElement('div');
+                        row.style.height = '80px';
+                        row.style.display = 'flex';
+                        row.style.alignItems = 'center';
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'row-open-btn';
+                        btn.textContent = 'Open';
+                        btn.dataset.row = String(idx);
+                        row.appendChild(btn);
+                        list.appendChild(row);
+                        return btn;
+                    };
+
+                    const buttons = [];
+                    for (let i = 1; i <= 15; i++) {
+                        buttons.push(addRow(i));
+                    }
+                    document.body.prepend(list);
+
+                    // Capture row 10 and strip v2 locator/clickedpath to simulate a legacy DB recording
+                    const savedRow10 = await sdk.saveClickData(
+                        buttons[9],
+                        'Open',
+                        { slowPlaybackTime: '0' },
+                    );
+                    const legacyPayload = JSON.parse(savedRow10.objectdata);
+                    delete legacyPayload.locator;
+                    const legacyRecord = {
+                        ...savedRow10,
+                        clickedpath: '',
+                        objectdata: JSON.stringify(legacyPayload),
+                    };
+
+                    // Append 15 more rows so document height roughly doubles
+                    for (let i = 16; i <= 30; i++) {
+                        buttons.push(addRow(i));
+                    }
+
+                    const clicked = [];
+                    for (const btn of buttons) {
+                        btn.addEventListener('click', () =>
+                            clicked.push(btn.dataset.row),
+                        );
+                    }
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: legacyRecord,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    list.remove();
+
+                    return { matched, clicked };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['10']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '21. Playback matches fixed header button regardless of scroll offset',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                await page.setViewportSize({ width: 1280, height: 720 });
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const header = document.createElement('header');
+                    header.style.position = 'fixed';
+                    header.style.top = '12px';
+                    header.style.left = '20px';
+                    header.style.display = 'flex';
+                    header.style.gap = '24px';
+                    header.style.zIndex = '1000';
+
+                    const fixedA = document.createElement('button');
+                    fixedA.type = 'button';
+                    fixedA.className = 'hdr-action';
+                    fixedA.textContent = 'Action';
+
+                    const fixedB = document.createElement('button');
+                    fixedB.type = 'button';
+                    fixedB.className = 'hdr-action';
+                    fixedB.textContent = 'Action';
+
+                    header.append(fixedA, fixedB);
+
+                    const spacer = document.createElement('div');
+                    spacer.style.height = '2400px';
+                    const midBtn = document.createElement('button');
+                    midBtn.type = 'button';
+                    midBtn.className = 'hdr-action';
+                    midBtn.textContent = 'Action';
+                    midBtn.style.position = 'absolute';
+                    midBtn.style.top = '812px';
+                    midBtn.style.left = '20px';
+                    spacer.appendChild(midBtn);
+
+                    document.body.append(header, spacer);
+
+                    // Scroll down to 800px and record fixedA (page top ~ 812px, viewport top = 12px)
+                    window.scrollTo(0, 800);
+                    const savedFixedA = await sdk.saveClickData(
+                        fixedA,
+                        'Action',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    // Replay at top of page (scrollY = 0)
+                    window.scrollTo(0, 0);
+
+                    const clicked = [];
+                    fixedA.addEventListener('click', () =>
+                        clicked.push('fixedA'),
+                    );
+                    fixedB.addEventListener('click', () =>
+                        clicked.push('fixedB'),
+                    );
+                    midBtn.addEventListener('click', () =>
+                        clicked.push('midBtn'),
+                    );
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: savedFixedA,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    header.remove();
+                    spacer.remove();
+
+                    return { matched, clicked };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['fixedA']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '22. Playback matches repeated table-row button after rows are inserted above via v2 rowTextHash',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const table = document.createElement('table');
+                    table.id = 'orders-table';
+                    const tbody = document.createElement('tbody');
+                    table.appendChild(tbody);
+
+                    const clicked = [];
+                    const makeRow = (orderLabel) => {
+                        const tr = document.createElement('tr');
+                        const tdName = document.createElement('td');
+                        tdName.textContent = orderLabel;
+                        const tdAction = document.createElement('td');
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'row-edit-btn';
+                        btn.textContent = 'Edit';
+                        btn.addEventListener('click', () =>
+                            clicked.push(orderLabel),
+                        );
+                        tdAction.appendChild(btn);
+                        tr.append(tdName, tdAction);
+                        return { tr, btn };
+                    };
+
+                    const initialRows = [
+                        'Order #101',
+                        'Order #102',
+                        'Order #103',
+                        'Order #104',
+                    ].map(makeRow);
+                    for (const row of initialRows) {
+                        tbody.appendChild(row.tr);
+                    }
+                    document.body.prepend(table);
+
+                    // Record clicking "Edit" on Order #103 (originally row 3)
+                    const savedOrder103 = await sdk.saveClickData(
+                        initialRows[2].btn,
+                        'Edit',
+                        { slowPlaybackTime: '0' },
+                    );
+                    const parsedObjectData = JSON.parse(
+                        savedOrder103.objectdata,
+                    );
+
+                    // Insert 3 new rows ABOVE Order #101 so Order #103 shifts from row 3 to row 6
+                    const insertedRows = [
+                        'Order #098',
+                        'Order #099',
+                        'Order #100',
+                    ].map(makeRow);
+                    for (let i = insertedRows.length - 1; i >= 0; i--) {
+                        tbody.insertBefore(
+                            insertedRows[i].tr,
+                            tbody.firstChild,
+                        );
+                    }
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: savedOrder103,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    table.remove();
+
+                    return {
+                        matched,
+                        clicked,
+                        clickedpath: savedOrder103.clickedpath,
+                        hasRowHash: Boolean(
+                            parsedObjectData.locator?.context?.rowTextHash,
+                        ),
+                        rawOrderInObjectData:
+                            savedOrder103.objectdata.includes('Order #103'),
+                    };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['Order #103']);
+                assert.equal(outcome.hasRowHash, true);
+                // Privacy hygiene: row text must be hashed, never stored raw in objectdata or clickedpath
+                assert.equal(outcome.rawOrderInObjectData, false);
+                assert.ok(outcome.clickedpath.length > 0);
+                assert.ok(outcome.clickedpath.length <= 1000);
+                assert.equal(outcome.clickedpath.includes('Order #103'), false);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '23. Step Editing preserves meta.originalLabel for playback and strips rowTextHash when marked isPersonal',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const table = document.createElement('table');
+                    const tbody = document.createElement('tbody');
+                    const tr = document.createElement('tr');
+                    const tdInfo = document.createElement('td');
+                    tdInfo.textContent = 'Account Holder Jane Doe';
+                    const tdBtn = document.createElement('td');
+                    const saveBtn = document.createElement('button');
+                    saveBtn.type = 'button';
+                    saveBtn.className = 'edit-step-btn';
+                    saveBtn.textContent = 'Save';
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.type = 'button';
+                    cancelBtn.className = 'edit-step-btn';
+                    cancelBtn.textContent = 'Cancel';
+                    tdBtn.append(cancelBtn, saveBtn);
+                    tr.append(tdInfo, tdBtn);
+                    tbody.appendChild(tr);
+                    table.appendChild(tbody);
+                    document.body.prepend(table);
+
+                    const saved = await sdk.saveClickData(saveBtn, 'Save', {
+                        slowPlaybackTime: '0',
+                    });
+
+                    // Rename step via StepEditingService.saveStepChanges (overwrites clickednodename & displayText)
+                    const renamedResult = await sdk.saveStepChanges({
+                        recordData: [saved],
+                        index: 0,
+                        stepEditValue: 'Click Save to submit customer form',
+                        isUpdateMode: false,
+                    });
+                    const renamedStep = renamedResult.data[0];
+
+                    // Toggle isPersonal -> must strip locator.context.rowTextHash
+                    const personalSteps = sdk.togglePersonalInfo(
+                        [renamedStep],
+                        0,
+                    );
+                    const personalObj = JSON.parse(personalSteps[0].objectdata);
+
+                    // Verify playback still matches the renamed step via meta.originalLabel
+                    table.style.marginTop = '40px';
+                    const clicked = [];
+                    saveBtn.addEventListener('click', () =>
+                        clicked.push('save'),
+                    );
+                    cancelBtn.addEventListener('click', () =>
+                        clicked.push('cancel'),
+                    );
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: renamedStep,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    table.remove();
+
+                    return {
+                        matched,
+                        clicked,
+                        originalLabel: JSON.parse(renamedStep.objectdata).meta
+                            ?.originalLabel,
+                        hadHashBeforePersonal: Boolean(
+                            JSON.parse(renamedStep.objectdata).locator?.context
+                                ?.rowTextHash,
+                        ),
+                        hasHashAfterPersonal: Boolean(
+                            personalObj.locator?.context?.rowTextHash,
+                        ),
+                    };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['save']);
+                assert.equal(outcome.originalLabel, 'Save');
+                assert.equal(outcome.hadHashBeforePersonal, true);
+                assert.equal(outcome.hasHashAfterPersonal, false);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '24. Ambiguous legacy layout shift (1920 -> 1280 and 77% squeeze -> full) stops with Playback Error under Option A',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                await page.setViewportSize({ width: 1920, height: 1080 });
+                const recorded = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const grid = document.createElement('div');
+                    grid.id = 'fluid-grid-lab';
+                    grid.style.display = 'grid';
+                    grid.style.gridTemplateColumns = 'repeat(12, 1fr)';
+                    grid.style.gap = '4px';
+                    grid.style.width = '100%';
+
+                    for (let i = 1; i <= 12; i++) {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'grid-cell-btn';
+                        btn.textContent = 'Pick';
+                        btn.dataset.col = String(i);
+                        grid.appendChild(btn);
+                    }
+                    document.body.prepend(grid);
+
+                    const col8 = grid.querySelector('[data-col="8"]');
+                    const savedFull = await sdk.saveClickData(col8, 'Pick', {
+                        slowPlaybackTime: '0',
+                    });
+                    const fullLegacyObj = JSON.parse(savedFull.objectdata);
+                    delete fullLegacyObj.locator;
+
+                    // Also record squeezed to 77% width at 1920px
+                    document.body.style.maxWidth = '77%';
+                    const savedSqueezed = await sdk.saveClickData(
+                        col8,
+                        'Pick',
+                        { slowPlaybackTime: '0' },
+                    );
+                    const squeezedLegacyObj = JSON.parse(
+                        savedSqueezed.objectdata,
+                    );
+                    delete squeezedLegacyObj.locator;
+                    document.body.style.maxWidth = '';
+
+                    return {
+                        fullLegacy: {
+                            ...savedFull,
+                            clickedpath: '',
+                            objectdata: JSON.stringify(fullLegacyObj),
+                        },
+                        squeezedLegacy: {
+                            ...savedSqueezed,
+                            clickedpath: '',
+                            objectdata: JSON.stringify(squeezedLegacyObj),
+                        },
+                    };
+                });
+
+                // Replay squeezed legacy recording at full 1920px width -> Option A stops rather than picking col 6
+                const squeezeOutcome = await page.evaluate(async (step) => {
+                    const sdk = window.__sdk;
+                    const clicked = [];
+                    for (const btn of document.querySelectorAll(
+                        '#fluid-grid-lab button',
+                    )) {
+                        btn.addEventListener('click', () =>
+                            clicked.push(btn.dataset.col),
+                        );
+                    }
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: step,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    sdk.removeToolTip();
+                    return { matched, clicked };
+                }, recorded.squeezedLegacy);
+
+                // Shrink viewport to 1280x720 and replay 1920px legacy recording -> Option A stops rather than picking col 12
+                await page.setViewportSize({ width: 1280, height: 720 });
+                const resizeOutcome = await page.evaluate(async (step) => {
+                    const sdk = window.__sdk;
+                    const clicked = [];
+                    for (const btn of document.querySelectorAll(
+                        '#fluid-grid-lab button',
+                    )) {
+                        btn.addEventListener('click', () =>
+                            clicked.push(btn.dataset.col),
+                        );
+                    }
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: step,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    sdk.removeToolTip();
+                    document.getElementById('fluid-grid-lab')?.remove();
+                    return { matched, clicked };
+                }, recorded.fullLegacy);
+
+                assert.equal(squeezeOutcome.matched, false);
+                assert.deepEqual(squeezeOutcome.clicked, []);
+                assert.equal(resizeOutcome.matched, false);
+                assert.deepEqual(resizeOutcome.clicked, []);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
 });

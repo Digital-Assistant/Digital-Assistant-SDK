@@ -166,4 +166,42 @@ describe('saveClickData', () => {
             error,
         );
     });
+
+    it('populates v2 root locator, meta.originalLabel, structural clickedpath, and omits rowTextHash when isPersonal is true', async () => {
+        document.body.innerHTML = `
+            <table id="customers">
+                <tbody>
+                    <tr><td>Alice Account</td><td><button type="button">Edit</button></td></tr>
+                </tbody>
+            </table>
+        `;
+        const editBtn = document.querySelector('button') as HTMLButtonElement;
+
+        const regularResult = await saveClickData(editBtn, 'Edit', {
+            isPersonal: false,
+        });
+        expect(regularResult).not.toBe(false);
+        if (regularResult) {
+            const data = JSON.parse(regularResult.objectdata);
+            expect(data.meta.originalLabel).toBe('Edit');
+            expect(data.meta.locatorVersion).toBe(2);
+            expect(data.locator.version).toBe(2);
+            expect(data.locator.context.rowTextHash).toMatch(
+                /^sha256:[0-9a-f]{64}$/,
+            );
+            expect(regularResult.clickedpath).toContain('#customers');
+            expect(regularResult.clickedpath).not.toContain('Alice');
+            expect(regularResult.objectdata).not.toContain('Alice');
+        }
+
+        const personalResult = await saveClickData(editBtn, 'Edit', {
+            isPersonal: true,
+        });
+        expect(personalResult).not.toBe(false);
+        if (personalResult) {
+            const data = JSON.parse(personalResult.objectdata);
+            expect(data.locator.context.rowTextHash).toBeUndefined();
+        }
+        document.body.innerHTML = '';
+    });
 });

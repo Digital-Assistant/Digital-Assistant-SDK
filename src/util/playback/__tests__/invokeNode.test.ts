@@ -618,5 +618,73 @@ describe('invokeNode', () => {
                 udaRoot.remove();
             }
         });
+
+        it('resolves unique rendered Tier 1 v2 locators (testId, stableId, cssPath) and guards shifted positional cssPath', async () => {
+            document.body.innerHTML = `
+                <table id="t1-orders">
+                    <tbody>
+                        <tr><td>Order A</td><td><button data-testid="btn-a" id="stable-a" type="button">Edit</button></td></tr>
+                        <tr><td>Order B</td><td><button data-testid="btn-b" id="stable-b" type="button">Edit</button></td></tr>
+                    </tbody>
+                </table>
+            `;
+            const docRecord = document as unknown as Record<string, unknown>;
+            delete docRecord.querySelectorAll;
+            delete docRecord.getElementsByTagName;
+
+            const buttons = Array.from(document.querySelectorAll('button'));
+            expect(buttons).toHaveLength(2);
+            expect(
+                document.querySelectorAll('[data-testid="btn-b"]'),
+            ).toHaveLength(1);
+            for (const btn of buttons) {
+                Object.defineProperty(btn, 'getClientRects', {
+                    configurable: true,
+                    value: () => [{ width: 80, height: 30 }],
+                });
+            }
+
+            try {
+                // 1. Direct testId match skips Tier 2 searchNodes even if surrounding text changed
+                originalNodeData.node = {
+                    nodeName: 'BUTTON',
+                    innerText: 'Edit',
+                };
+                originalNodeData.locator = {
+                    version: 2,
+                    semantic: { testId: 'btn-b', testIdAttr: 'data-testid' },
+                    context: { rowTextHash: 'sha256:stale-panel-hash' },
+                };
+                const testIdRes = await invokeNode.matchNode(recordedNode);
+                expect(testIdRes).toBe(true);
+                expect(matchAction).toHaveBeenCalledWith(
+                    buttons[1],
+                    recordedNode.node,
+                    recordedNode.selectedRecordingDetails,
+                );
+                expect(searchNodes).not.toHaveBeenCalled();
+
+                // 2. Positional cssPath with shifted siblingTotal (no rowTextHash) rejects Tier 1 and falls back to searchNodes
+                jest.clearAllMocks();
+                originalNodeData.locator = {
+                    version: 2,
+                    cssPath:
+                        '#t1-orders > tbody > tr:nth-of-type(1) > td:nth-of-type(2) > button',
+                    context: { siblingIndex: 0, siblingTotal: 5 },
+                };
+                (searchNodes as jest.Mock).mockResolvedValue(buttons[1]);
+
+                const fallbackRes = await invokeNode.matchNode(recordedNode);
+                expect(fallbackRes).toBe(true);
+                expect(searchNodes).toHaveBeenCalledTimes(1);
+                expect(matchAction).toHaveBeenCalledWith(
+                    buttons[1],
+                    recordedNode.node,
+                    recordedNode.selectedRecordingDetails,
+                );
+            } finally {
+                document.body.innerHTML = '';
+            }
+        });
     });
 });

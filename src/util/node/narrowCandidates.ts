@@ -3,6 +3,7 @@ import type {
     SerializedDomNode,
 } from '../../models/RecordedObjectData';
 import { getClickedInputLabels } from './getClickedInputLabels';
+import { computeRowTextHash, computeSiblingPositionMap } from './nodeLocator';
 
 /**
  * Minimal shape of a recorded click step passed into candidate narrowing.
@@ -143,6 +144,7 @@ export const narrowCandidates = (
     candidates: HTMLElement[],
     recordedNode?: RecordedNodeLike | null,
     recordedNodeData?: RecordedObjectData | null,
+    isPersonalNode = false,
 ): HTMLElement[] => {
     if (!candidates || candidates.length <= 1) {
         return candidates ? [...candidates] : [];
@@ -262,6 +264,45 @@ export const narrowCandidates = (
                 candidate.id || candidate.getAttribute('id'),
             );
             return candidateId === recordedId;
+        });
+        if (current.length <= 1) {
+            return current;
+        }
+    }
+
+    // 6. v2 privacy-safe row/container text hash filter (skipped for personal steps)
+    const locatorContext = recordedNodeData?.locator?.context;
+    const recordedRowHash = !isPersonalNode
+        ? getTrimmedString(locatorContext?.rowTextHash)
+        : '';
+    if (recordedRowHash !== '') {
+        current = applyNonEmptyingFilter(
+            current,
+            (candidate) => computeRowTextHash(candidate) === recordedRowHash,
+        );
+        if (current.length <= 1) {
+            return current;
+        }
+    }
+
+    // 7. v2 sibling index filter (only when total matching siblings on page is unchanged)
+    const recordedSiblingIndex = locatorContext?.siblingIndex;
+    const recordedSiblingTotal = locatorContext?.siblingTotal;
+    if (
+        typeof recordedSiblingIndex === 'number' &&
+        typeof recordedSiblingTotal === 'number' &&
+        recordedSiblingTotal > 0 &&
+        recordedSiblingIndex >= 0 &&
+        recordedSiblingIndex < recordedSiblingTotal
+    ) {
+        const siblingPositions = computeSiblingPositionMap(current);
+        current = applyNonEmptyingFilter(current, (candidate) => {
+            const pos = siblingPositions.get(candidate);
+            return (
+                Boolean(pos) &&
+                pos!.siblingTotal === recordedSiblingTotal &&
+                pos!.siblingIndex === recordedSiblingIndex
+            );
         });
     }
 

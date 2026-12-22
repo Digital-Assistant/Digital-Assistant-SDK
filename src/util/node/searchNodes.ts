@@ -123,6 +123,7 @@ const disambiguateMatchedNodes = (
                   renderedOrFallback,
                   recordedNode,
                   recordedNodeData,
+                  isPersonalNode,
               )
             : renderedOrFallback;
 
@@ -154,8 +155,16 @@ const disambiguateMatchedNodes = (
     }
 
     const selected =
-        processDistanceOfNodes(consistentCandidates, recordedNodeData.node) ||
-        null;
+        (recordedNodeData.locator
+            ? processDistanceOfNodes(
+                  consistentCandidates,
+                  recordedNodeData.node,
+                  recordedNodeData.locator,
+              )
+            : processDistanceOfNodes(
+                  consistentCandidates,
+                  recordedNodeData.node,
+              )) || null;
     if (!selected) {
         logPlaybackRefusal(
             renderedResult.usedRenderedFilter

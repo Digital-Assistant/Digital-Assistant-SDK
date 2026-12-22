@@ -11,10 +11,10 @@
  * 2. Fallback: Calculate actual distances and find the minimum.
  */
 
-// Import required utilities for coordinate calculation and distance measurement.
+// Import required utilities for coordinate calculation and spatial ranking.
+import type { RecordedNodeLocator } from '../../models/RecordedObjectData';
 import { getAbsoluteOffsets } from './getAbsoluteOffsets';
-import { getNodeInfo } from './nodeInfo';
-import { getDistance } from './getDistance';
+import { rankByPosition } from './rankByPosition';
 import { UDAConsoleLogger } from '../error/error-log';
 
 /**
@@ -22,95 +22,53 @@ import { UDAConsoleLogger } from '../error/error-log';
  *
  * This function implements an intelligent node selection algorithm that finds the best matching
  * node from a collection of candidates based on spatial proximity. It uses coordinate-based
- * matching with a fallback to distance calculations for optimal performance and accuracy.
- *
- * Algorithm Overview:
- * 1. Validates input parameters and node structure.
- * 2. Iterates through matching nodes to find the closest match.
- * 3. Prioritizes exact coordinate matches (same x or y position) for instant selection.
- * 4. Falls back to distance calculations when no exact matches are found.
- * 5. Returns the node with the minimum calculated distance.
+ * matching with a fallback to layout-aware spatial ranking (`rankByPosition`).
  *
  * @param {Array} matchingNodes - An array of candidate DOM nodes to evaluate for proximity.
  *                                Each node should be a valid HTMLElement with positioning data.
  * @param {Object} selectedNode - A reference node object containing positioning and metadata.
  *                                Expected structure: { nodeInfo: Object, offset: {x, y} }.
+ * @param {RecordedNodeLocator | null} recordedLocator - Optional v2 root locator metadata for
+ *                                fixed/sticky and container-width-aware ranking.
  *
  * @returns {HTMLElement|false} Returns the closest matching node from the candidates array,
- *                              or `false` if validation fails or no suitable match is found.
- *
- * @example
- * const candidates = [node1, node2, node3];
- * const reference = { nodeInfo: {...}, offset: {x: 100, y: 200} };
- * const closest = processDistanceOfNodes(candidates, reference);
- * if (closest) {
- *   console.log('Found closest node:', closest);
- * }
+ *                              or `false` if validation fails or ranking is ambiguous.
  */
 export const processDistanceOfNodes = (
     matchingNodes: any,
     selectedNode: any,
+    recordedLocator?: RecordedNodeLocator | null,
 ) => {
     // Primary validation: Ensure the selectedNode has the required `nodeInfo` property and that multiple candidates exist.
-    // This validation prevents unnecessary processing for single-node arrays and malformed input.
-    if (selectedNode.hasOwnProperty('nodeInfo') && matchingNodes.length > 1) {
-        // Debug logging: Output selected node information for development and troubleshooting.
+    if (
+        selectedNode &&
+        Object.prototype.hasOwnProperty.call(selectedNode, 'nodeInfo') &&
+        Array.isArray(matchingNodes) &&
+        matchingNodes.length > 1
+    ) {
         UDAConsoleLogger.info(selectedNode, 4);
 
-        // Initialize tracking variables for optimal node selection.
-        // `leastDistanceNode` will store the best match found during iteration.
-        let leastDistanceNode = null;
-        // `leastDistance` uses -1 as a sentinel value to indicate that no distance has been calculated yet.
-        let leastDistance = -1;
-
-        // Main algorithm loop: Iterate through all candidate nodes to find the closest match.
-        // This loop implements a two-phase matching strategy for optimal performance.
-        for (const node of matchingNodes) {
-            // Phase 1: Fast coordinate matching - Get absolute positioning for the current candidate.
-            // This provides pixel-perfect coordinate information for exact matching.
-            const _offsets = getAbsoluteOffsets(node);
-
-            // Optimization: Check for exact coordinate alignment (same x OR y position).
-            // This represents perfect alignment scenarios that should be prioritized.
-            if (
-                selectedNode.offset &&
-                (_offsets.x == selectedNode.offset.x ||
-                    _offsets.y == selectedNode.offset.y)
-            ) {
-                // A perfect match is found: Set it as the optimal choice with zero distance.
-                // This early exit prevents unnecessary distance calculations.
-                leastDistanceNode = node;
-                leastDistance = 0;
-                // Break immediately since a perfect alignment cannot be improved upon.
-                break;
-            } else {
-                // Phase 2: Distance-based matching - No exact coordinate match was found.
-                // Extract comprehensive node information for distance calculation.
-                const nodeInfo = getNodeInfo(node);
-
-                // Calculate the distance between the reference node and the current candidate.
-                const dist = getDistance(selectedNode.nodeInfo, nodeInfo);
-
-                // Distance comparison logic: Update tracking variables if a better match is found.
-                // First iteration: Initialize with the first calculated distance as the baseline.
-                if (leastDistance === -1) {
-                    // No previous distance has been calculated, so set the current one as the baseline.
-                    leastDistance = dist;
-                    leastDistanceNode = node;
-                } else if (dist < leastDistance) {
-                    // A better match is found: Update the tracking variables with the new minimum.
-                    leastDistance = dist;
-                    leastDistanceNode = node;
+        // Phase 1: Legacy exact-offset check (retained until Step 4 removes dead offset branches).
+        if (selectedNode.offset) {
+            for (const node of matchingNodes) {
+                const _offsets = getAbsoluteOffsets(node);
+                if (
+                    _offsets.x == selectedNode.offset.x ||
+                    _offsets.y == selectedNode.offset.y
+                ) {
+                    return node;
                 }
             }
         }
 
-        // Return the node with the minimum distance or the one with an exact coordinate match.
-        // This represents the optimal choice based on the algorithm's criteria.
-        return leastDistanceNode;
+        // Phase 2: Layout-aware spatial ranking without page.height Y scaling.
+        const ranked = rankByPosition(
+            matchingNodes,
+            selectedNode,
+            recordedLocator,
+        );
+        return ranked.winner ?? false;
     } else {
-        // Validation failure: Return `false` for invalid input conditions.
-        // This occurs when `selectedNode` lacks `nodeInfo` or there are insufficient candidates.
         return false;
     }
 };

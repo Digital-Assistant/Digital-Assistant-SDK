@@ -3,6 +3,7 @@ import { processNodeForClickData } from '../node/processNodeForClickData';
 import { CONFIG } from '../../config';
 import { getNodeInfo, nodeConfig } from '../node';
 import { getAbsoluteOffsets } from '../node/getAbsoluteOffsets';
+import { buildNodeLocator } from '../node/nodeLocator';
 import mapClickedElementToHtmlFormElement from './mapClickedElementToHtmlFormElement';
 import { UDAConsoleLogger, UDAErrorLogger } from '../error/error-log';
 import type {
@@ -61,15 +62,31 @@ export const saveClickData = async (
             throw new Error('Required parameters are missing');
         }
 
+        // Capture live rendered innerText before processNodeForClickData clones detached.
+        const liveInnerText =
+            htmlNode.isConnected && typeof htmlNode.innerText === 'string'
+                ? htmlNode.innerText
+                : undefined;
+
         // Process the node to get its JSON representation.
         const objectData: RecordedObjectData =
             await processNodeForClickData(htmlNode);
 
         // Assign the provided meta object to the processed node data.
         objectData.meta = stepMeta;
+        if (
+            typeof objectData.meta.originalLabel !== 'string' ||
+            objectData.meta.originalLabel.trim() === ''
+        ) {
+            objectData.meta.originalLabel = text;
+        }
+        objectData.meta.locatorVersion = 2;
 
         const serializedNode = (objectData.node ?? {}) as MutableSerializedNode;
         objectData.node = serializedNode;
+        if (liveInnerText !== undefined) {
+            serializedNode.innerText = liveInnerText;
+        }
 
         // Remove unwanted attributes that are internal to the recording process.
         delete serializedNode.addedClickRecord;
@@ -121,6 +138,12 @@ export const saveClickData = async (
             }
         }
 
+        // Build additive v2 root locator metadata and structural clickedpath (outside objectData.node).
+        const { locator, clickedpath } = buildNodeLocator(htmlNode, {
+            isPersonal: Boolean(objectData.meta.isPersonal),
+        });
+        objectData.locator = locator;
+
         UDAConsoleLogger.info(objectData, 3);
 
         // Serialize the processed data to a JSON string.
@@ -133,7 +156,7 @@ export const saveClickData = async (
             urlpath: window.location.pathname,
             clickednodename: text,
             html5: 0, // Legacy field, typically 0.
-            clickedpath: '', // Legacy field, typically empty.
+            clickedpath,
             objectdata: jsonString,
         };
     } catch (error) {
