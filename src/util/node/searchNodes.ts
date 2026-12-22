@@ -1,7 +1,16 @@
 import type { RecordedObjectData } from '../../models/RecordedObjectData';
+import { UDAConsoleLogger } from '../error/error-log';
 import { compareNodes } from './compareNodes';
 import { getObjData } from './getObjData';
-import { narrowCandidates, type RecordedNodeLike } from './narrowCandidates';
+import {
+    isExcludedPlaybackElement,
+    preferRenderedCandidates,
+} from './isRendered';
+import {
+    contradictsAllRecordedAttributes,
+    narrowCandidates,
+    type RecordedNodeLike,
+} from './narrowCandidates';
 import { nodeConfig } from './nodeConfig';
 import { processDistanceOfNodes } from './processDistanceOfNodes';
 
@@ -71,30 +80,94 @@ const addUniqueNode = (
     }
 };
 
+const logPlaybackRefusal = (
+    filter: string,
+    eligibleCount: number,
+    matchedCount: number,
+    renderedCount: number,
+    remainingCount: number,
+): void => {
+    UDAConsoleLogger.info(
+        `Playback match refused: filter=${filter} eligible=${eligibleCount} matched=${matchedCount} rendered=${renderedCount} candidates=${remainingCount}`,
+        2,
+    );
+};
+
 const disambiguateMatchedNodes = (
     matchNodes: HTMLElement[],
     recordedNode: RecordedNodeLike,
     recordedNodeData: RecordedObjectData,
+    isPersonalNode: boolean,
+    eligibleCount: number,
+    excludedCount: number,
 ): HTMLElement | null => {
     if (matchNodes.length === 0) {
+        logPlaybackRefusal(
+            eligibleCount === 0 && excludedCount > 0
+                ? 'excluded-elements'
+                : 'no-structural-match',
+            eligibleCount,
+            0,
+            0,
+            0,
+        );
         return null;
     }
 
-    if (matchNodes.length === 1) {
-        return matchNodes[0];
-    }
+    const renderedResult = preferRenderedCandidates(matchNodes);
+    const renderedOrFallback = renderedResult.candidates;
 
-    const candidates = narrowCandidates(
-        matchNodes,
-        recordedNode,
-        recordedNodeData,
+    const candidates =
+        renderedOrFallback.length > 1
+            ? narrowCandidates(
+                  renderedOrFallback,
+                  recordedNode,
+                  recordedNodeData,
+              )
+            : renderedOrFallback;
+
+    const consistentCandidates = candidates.filter(
+        (candidate) =>
+            !contradictsAllRecordedAttributes(
+                candidate,
+                recordedNode,
+                recordedNodeData,
+                isPersonalNode,
+            ),
     );
 
-    if (candidates.length === 1) {
-        return candidates[0];
+    if (consistentCandidates.length === 0) {
+        logPlaybackRefusal(
+            candidates.length === 1
+                ? 'sole-candidate-contradiction'
+                : 'all-candidates-contradiction',
+            eligibleCount,
+            matchNodes.length,
+            renderedResult.renderedCount,
+            candidates.length,
+        );
+        return null;
     }
 
-    return processDistanceOfNodes(candidates, recordedNodeData.node) || null;
+    if (consistentCandidates.length === 1) {
+        return consistentCandidates[0];
+    }
+
+    const selected =
+        processDistanceOfNodes(consistentCandidates, recordedNodeData.node) ||
+        null;
+    if (!selected) {
+        logPlaybackRefusal(
+            renderedResult.usedRenderedFilter
+                ? 'rendered-distance'
+                : 'distance',
+            eligibleCount,
+            matchNodes.length,
+            renderedResult.renderedCount,
+            consistentCandidates.length,
+        );
+    }
+    return selected;
 };
 
 /**
@@ -126,9 +199,18 @@ export const searchNodes = async (
     );
 
     const matchNodes: HTMLElement[] = [];
+    let eligibleCount = 0;
+    let excludedCount = 0;
 
     for (const searchNode of compareElements) {
-        const compareNode = domJSON.toJSON(searchNode.node, {
+        const candidateNode = searchNode?.node as HTMLElement | undefined;
+        if (!candidateNode || isExcludedPlaybackElement(candidateNode)) {
+            excludedCount += 1;
+            continue;
+        }
+
+        eligibleCount += 1;
+        const compareNode = domJSON.toJSON(candidateNode, {
             serialProperties: true,
         });
         const match: MatchScore = compareNodes(
@@ -138,9 +220,16 @@ export const searchNodes = async (
         );
 
         if (isCandidateScoreMatch(compareNode, recordedNodeData, match)) {
-            addUniqueNode(matchNodes, searchNode.node);
+            addUniqueNode(matchNodes, candidateNode);
         }
     }
 
-    return disambiguateMatchedNodes(matchNodes, recordedNode, recordedNodeData);
+    return disambiguateMatchedNodes(
+        matchNodes,
+        recordedNode,
+        recordedNodeData,
+        isPersonalNode,
+        eligibleCount,
+        excludedCount,
+    );
 };

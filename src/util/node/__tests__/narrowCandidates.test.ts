@@ -1,4 +1,8 @@
-import { narrowCandidates, recordedHasClass } from '../narrowCandidates';
+import {
+    contradictsAllRecordedAttributes,
+    narrowCandidates,
+    recordedHasClass,
+} from '../narrowCandidates';
 import * as GetClickedInputLabelsModule from '../getClickedInputLabels';
 import type { RecordedObjectData } from '../../../models/RecordedObjectData';
 
@@ -324,5 +328,322 @@ describe('narrowCandidates', () => {
             },
         );
         expect(result).toEqual([b1, b2]);
+    });
+
+    describe('contradictsAllRecordedAttributes', () => {
+        it('returns true when candidate contradicts every recorded identifying attribute', () => {
+            const wrongBtn = document.createElement('button');
+            wrongBtn.id = 'cancel-btn';
+            wrongBtn.setAttribute('name', 'cancel');
+            wrongBtn.setAttribute('aria-label', 'Cancel');
+            wrongBtn.title = 'Cancel';
+            wrongBtn.textContent = 'Cancel';
+            getClickedInputLabelsSpy.mockReturnValue('Cancel');
+
+            const contradicted = contradictsAllRecordedAttributes(
+                wrongBtn,
+                { node: { clickednodename: 'Save' } },
+                {
+                    node: {
+                        nodeName: 'BUTTON',
+                        id: 'save-btn',
+                        name: 'save',
+                        ariaLabel: 'Save',
+                        title: 'Save',
+                        innerText: 'Save',
+                        attributes: {
+                            id: 'save-btn',
+                            name: 'save',
+                            'aria-label': 'Save',
+                            title: 'Save',
+                        },
+                    },
+                    meta: {},
+                },
+                false,
+            );
+            expect(contradicted).toBe(true);
+        });
+
+        it('returns false when at least one identifying attribute matches (dynamic ID or Step Editing rename)', () => {
+            const renamedIdBtn = document.createElement('button');
+            renamedIdBtn.id = 'dynamic-id-999';
+            renamedIdBtn.textContent = 'Save';
+            getClickedInputLabelsSpy.mockReturnValue('Save');
+
+            expect(
+                contradictsAllRecordedAttributes(
+                    renamedIdBtn,
+                    { node: { clickednodename: 'Save' } },
+                    {
+                        node: {
+                            nodeName: 'BUTTON',
+                            id: 'dynamic-id-1',
+                            innerText: 'Save',
+                        },
+                        meta: {},
+                    },
+                    false,
+                ),
+            ).toBe(false);
+
+            // Legacy step renamed by author in Step Editing still matches recorded innerText
+            expect(
+                contradictsAllRecordedAttributes(
+                    renamedIdBtn,
+                    { node: { clickednodename: 'Click Save to submit order' } },
+                    {
+                        node: {
+                            nodeName: 'BUTTON',
+                            innerText: 'Save',
+                        },
+                        meta: {},
+                    },
+                    false,
+                ),
+            ).toBe(false);
+        });
+
+        it('skips label contradiction for personal nodes while still checking non-personal attributes', () => {
+            const dynamicUserBtn = document.createElement('button');
+            dynamicUserBtn.textContent = 'Jane Smith';
+            getClickedInputLabelsSpy.mockReturnValue('Jane Smith');
+
+            // No other identifying attributes -> personal label change is allowed
+            expect(
+                contradictsAllRecordedAttributes(
+                    dynamicUserBtn,
+                    { node: { clickednodename: 'John Doe' } },
+                    {
+                        node: { nodeName: 'BUTTON', innerText: 'John Doe' },
+                        meta: { isPersonal: true },
+                    },
+                    true,
+                ),
+            ).toBe(false);
+
+            // Non-personal id contradicts -> rejected even when isPersonal is true
+            dynamicUserBtn.id = 'profile-other';
+            expect(
+                contradictsAllRecordedAttributes(
+                    dynamicUserBtn,
+                    { node: { clickednodename: 'John Doe' } },
+                    {
+                        node: {
+                            nodeName: 'BUTTON',
+                            id: 'profile-owner',
+                            innerText: 'John Doe',
+                        },
+                        meta: { isPersonal: true },
+                    },
+                    true,
+                ),
+            ).toBe(true);
+        });
+
+        it('treats matching .expand-button class as consistent when recorded element was .expand-button', () => {
+            const toggleBtn = document.createElement('button');
+            toggleBtn.classList.add('expand-button');
+            toggleBtn.textContent = 'Collapse';
+            getClickedInputLabelsSpy.mockReturnValue('Collapse');
+
+            expect(
+                contradictsAllRecordedAttributes(
+                    toggleBtn,
+                    { node: { clickednodename: 'Expand' } },
+                    {
+                        node: {
+                            nodeName: 'BUTTON',
+                            className: 'expand-button',
+                            innerText: 'Expand',
+                        },
+                        meta: {},
+                    },
+                    false,
+                ),
+            ).toBe(false);
+        });
+
+        it('checks href and returns false when zero identifying attributes were recorded', () => {
+            const wrongLink = document.createElement('a');
+            wrongLink.setAttribute('href', '#/items/2');
+            wrongLink.textContent = 'Other';
+            getClickedInputLabelsSpy.mockReturnValue('Other');
+
+            expect(
+                contradictsAllRecordedAttributes(
+                    wrongLink,
+                    { node: { clickednodename: 'Open' } },
+                    {
+                        node: {
+                            nodeName: 'A',
+                            href: 'http://localhost/#/items/1',
+                            attributes: { href: '#/items/1' },
+                        },
+                        meta: {},
+                    },
+                    false,
+                ),
+            ).toBe(true);
+
+            const bareDiv = document.createElement('div');
+            expect(
+                contradictsAllRecordedAttributes(
+                    bareDiv,
+                    { node: {} },
+                    { node: { nodeName: 'DIV' }, meta: {} },
+                    false,
+                ),
+            ).toBe(false);
+            expect(contradictsAllRecordedAttributes(null, {}, {}, false)).toBe(
+                true,
+            );
+        });
+
+        it('falls back from empty real-browser innerText to textContent and matches recordedLabel against candidateInnerText', () => {
+            const hiddenMultiChild = document.createElement('button');
+            hiddenMultiChild.innerHTML = '<span>Save</span> <span>Order</span>';
+            // Real browsers return "" for innerText on display:none elements
+            Object.defineProperty(hiddenMultiChild, 'innerText', {
+                configurable: true,
+                get: () => '',
+            });
+            getClickedInputLabelsSpy.mockReturnValue('Save,Order');
+
+            expect(
+                contradictsAllRecordedAttributes(
+                    hiddenMultiChild,
+                    { node: { clickednodename: 'Save Order' } },
+                    {
+                        node: {
+                            nodeName: 'BUTTON',
+                            innerText: 'Save Order',
+                        },
+                        meta: {},
+                    },
+                    false,
+                ),
+            ).toBe(false);
+        });
+
+        it('ignores generic tag-name fallback labels, Step Editing displayText, and volatile <select> innerText', () => {
+            const icon = document.createElement('i');
+            icon.className = 'fa-edit';
+            getClickedInputLabelsSpy.mockReturnValue('i-fa-edit');
+            expect(
+                contradictsAllRecordedAttributes(
+                    icon,
+                    { node: { clickednodename: 'I' } },
+                    { node: { nodeName: 'I' }, meta: {} },
+                    false,
+                ),
+            ).toBe(false);
+
+            // Legacy Step Editing rename sets meta.displayText === clickednodename without originalLabel
+            const emailInput = document.createElement('input');
+            emailInput.type = 'email';
+            emailInput.placeholder = 'Enter email';
+            getClickedInputLabelsSpy.mockReturnValue('Enter email');
+            expect(
+                contradictsAllRecordedAttributes(
+                    emailInput,
+                    { node: { clickednodename: 'Type customer email' } },
+                    {
+                        node: {
+                            nodeName: 'INPUT',
+                            placeholder: 'Enter email',
+                            attributes: { placeholder: 'Enter email' },
+                        },
+                        meta: { displayText: 'Type customer email' },
+                    },
+                    false,
+                ),
+            ).toBe(false);
+
+            // Dynamic <select> options change innerText without invalidating the element
+            const select = document.createElement('select');
+            select.innerHTML =
+                '<option>US</option><option>CA</option><option>UK</option>';
+            getClickedInputLabelsSpy.mockReturnValue('Country');
+            expect(
+                contradictsAllRecordedAttributes(
+                    select,
+                    { node: { clickednodename: 'Country' } },
+                    {
+                        node: {
+                            nodeName: 'SELECT',
+                            innerText: 'US\nCA',
+                        },
+                        meta: {},
+                    },
+                    false,
+                ),
+            ).toBe(false);
+        });
+
+        it('checks placeholder, alt, and submit/button/reset value while ignoring sentinel hrefs (#, javascript:void(0))', () => {
+            const wrongPlaceholder = document.createElement('input');
+            wrongPlaceholder.type = 'text';
+            wrongPlaceholder.placeholder = 'Phone';
+            getClickedInputLabelsSpy.mockReturnValue('Phone');
+            expect(
+                contradictsAllRecordedAttributes(
+                    wrongPlaceholder,
+                    { node: { clickednodename: 'Email' } },
+                    {
+                        node: {
+                            nodeName: 'INPUT',
+                            placeholder: 'Email',
+                            attributes: { placeholder: 'Email' },
+                        },
+                        meta: { isPersonal: true },
+                    },
+                    true,
+                ),
+            ).toBe(true);
+
+            const wrongSubmit = document.createElement('input');
+            wrongSubmit.type = 'submit';
+            wrongSubmit.value = 'Reset';
+            getClickedInputLabelsSpy.mockReturnValue('Reset');
+            expect(
+                contradictsAllRecordedAttributes(
+                    wrongSubmit,
+                    { node: { clickednodename: 'Apply' } },
+                    {
+                        node: {
+                            nodeName: 'INPUT',
+                            type: 'submit',
+                            value: 'Apply',
+                            attributes: { type: 'submit', value: 'Apply' },
+                        },
+                        meta: { isPersonal: true },
+                    },
+                    true,
+                ),
+            ).toBe(true);
+
+            // Sentinel href="#" must NOT rescue a contradicting action link
+            const wrongActionLink = document.createElement('a');
+            wrongActionLink.setAttribute('href', '#');
+            wrongActionLink.textContent = 'Cancel';
+            getClickedInputLabelsSpy.mockReturnValue('Cancel');
+            expect(
+                contradictsAllRecordedAttributes(
+                    wrongActionLink,
+                    { node: { clickednodename: 'Save' } },
+                    {
+                        node: {
+                            nodeName: 'A',
+                            href: 'http://localhost/page#',
+                            attributes: { href: '#' },
+                            innerText: 'Save',
+                        },
+                        meta: {},
+                    },
+                    false,
+                ),
+            ).toBe(true);
+        });
     });
 });

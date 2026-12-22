@@ -1412,4 +1412,442 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
             }
         },
     );
+
+    await t.test(
+        '16. Playback prefers rendered target over hidden, excluded, and inert duplicates',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.id = 'rendered-filter-lab';
+                    container.style.position = 'relative';
+                    container.style.minHeight = '400px';
+
+                    const target = document.createElement('button');
+                    target.type = 'button';
+                    target.className = 'submit-order-btn';
+                    target.textContent = 'Submit Order';
+
+                    container.appendChild(target);
+                    document.body.prepend(container);
+
+                    // Record near top-left (y ~ 8px) with isPersonal so hidden duplicates with empty innerText still pass compareNodes
+                    const savedPersonal = await sdk.saveClickData(
+                        target,
+                        'Submit Order',
+                        { isPersonal: true, slowPlaybackTime: '0' },
+                    );
+                    const savedRegular = await sdk.saveClickData(
+                        target,
+                        'Submit Order',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    // Insert hidden (0, 0) duplicate and shift visible target far below
+                    const hiddenDup = document.createElement('button');
+                    hiddenDup.type = 'button';
+                    hiddenDup.className = 'submit-order-btn';
+                    hiddenDup.textContent = 'Submit Order';
+                    hiddenDup.style.display = 'none';
+
+                    const visibilityHiddenDup =
+                        document.createElement('button');
+                    visibilityHiddenDup.type = 'button';
+                    visibilityHiddenDup.className = 'submit-order-btn';
+                    visibilityHiddenDup.textContent = 'Submit Order';
+                    visibilityHiddenDup.style.visibility = 'hidden';
+
+                    const excludedWrap = document.createElement('div');
+                    excludedWrap.className = 'uda_exclude';
+                    const excludedDup = document.createElement('button');
+                    excludedDup.type = 'button';
+                    excludedDup.className = 'submit-order-btn';
+                    excludedDup.textContent = 'Submit Order';
+                    excludedWrap.appendChild(excludedDup);
+
+                    const inertWrap = document.createElement('div');
+                    inertWrap.setAttribute('inert', '');
+                    const inertDup = document.createElement('button');
+                    inertDup.type = 'button';
+                    inertDup.className = 'submit-order-btn';
+                    inertDup.textContent = 'Submit Order';
+                    inertWrap.appendChild(inertDup);
+
+                    container.insertBefore(hiddenDup, target);
+                    container.insertBefore(visibilityHiddenDup, target);
+                    container.insertBefore(excludedWrap, target);
+                    container.insertBefore(inertWrap, target);
+
+                    // Shift visible target down without growing total page height (container already has minHeight)
+                    target.style.marginTop = '220px';
+
+                    const clicked = [];
+                    hiddenDup.addEventListener('click', () =>
+                        clicked.push('hidden'),
+                    );
+                    visibilityHiddenDup.addEventListener('click', () =>
+                        clicked.push('visibility-hidden'),
+                    );
+                    excludedDup.addEventListener('click', () =>
+                        clicked.push('excluded'),
+                    );
+                    inertDup.addEventListener('click', () =>
+                        clicked.push('inert'),
+                    );
+                    target.addEventListener('click', () =>
+                        clicked.push('visible-target'),
+                    );
+
+                    const personalMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedPersonal,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    const afterPersonal = [...clicked];
+                    clicked.length = 0;
+
+                    const regularMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedRegular,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    const afterRegular = [...clicked];
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return {
+                        personalMatched,
+                        afterPersonal,
+                        regularMatched,
+                        afterRegular,
+                    };
+                });
+
+                assert.equal(outcome.personalMatched, true);
+                assert.deepEqual(outcome.afterPersonal, ['visible-target']);
+                assert.equal(outcome.regularMatched, true);
+                assert.deepEqual(outcome.afterRegular, ['visible-target']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '17. Playback preserves hidden-only styled checkbox fallback and opacity-0 inputs',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.id = 'hidden-checkbox-lab';
+
+                    // Visible unrelated text input on the same page
+                    const textInput = document.createElement('input');
+                    textInput.type = 'text';
+                    textInput.name = 'customer-email';
+                    textInput.id = 'customer-email';
+
+                    // Hidden-only custom checkbox (display: none)
+                    const hiddenCheckbox = document.createElement('input');
+                    hiddenCheckbox.type = 'checkbox';
+                    hiddenCheckbox.id = 'agree-terms';
+                    hiddenCheckbox.name = 'agree-terms';
+                    hiddenCheckbox.style.display = 'none';
+                    const hiddenLabel = document.createElement('label');
+                    hiddenLabel.htmlFor = 'agree-terms';
+                    hiddenLabel.textContent = 'Agree to terms';
+
+                    // Opacity-0 custom checkbox (still rendered, must never be filtered by opacity)
+                    const opacityCheckbox = document.createElement('input');
+                    opacityCheckbox.type = 'checkbox';
+                    opacityCheckbox.id = 'subscribe-news';
+                    opacityCheckbox.name = 'subscribe-news';
+                    opacityCheckbox.style.opacity = '0';
+                    const opacityLabel = document.createElement('label');
+                    opacityLabel.htmlFor = 'subscribe-news';
+                    opacityLabel.textContent = 'Subscribe to newsletter';
+
+                    container.append(
+                        textInput,
+                        hiddenCheckbox,
+                        hiddenLabel,
+                        opacityCheckbox,
+                        opacityLabel,
+                    );
+                    document.body.appendChild(container);
+
+                    const savedHidden = await sdk.saveClickData(
+                        hiddenCheckbox,
+                        'Agree to terms',
+                        { slowPlaybackTime: '0' },
+                    );
+                    const savedOpacity = await sdk.saveClickData(
+                        opacityCheckbox,
+                        'Subscribe to newsletter',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    container.style.marginTop = '80px';
+
+                    const invoked = [];
+                    textInput.addEventListener('mouseover', () =>
+                        invoked.push('text'),
+                    );
+                    hiddenCheckbox.addEventListener('mouseover', () =>
+                        invoked.push('hidden-checkbox'),
+                    );
+                    opacityCheckbox.addEventListener('mouseover', () =>
+                        invoked.push('opacity-checkbox'),
+                    );
+
+                    const hiddenMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedHidden,
+                    });
+                    const opacityMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedOpacity,
+                    });
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return { hiddenMatched, opacityMatched, invoked };
+                });
+
+                assert.equal(outcome.hiddenMatched, true);
+                assert.equal(outcome.opacityMatched, true);
+                assert.deepEqual(outcome.invoked, [
+                    'hidden-checkbox',
+                    'opacity-checkbox',
+                ]);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '18. Playback stops with Playback Error when target is removed and only a contradicting sibling remains',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.id = 'contradiction-lab';
+
+                    // Case A (non-personal): 2 child nodes give compareNodes enough tolerance to accept cancelBtn
+                    const saveBtn = document.createElement('button');
+                    saveBtn.type = 'button';
+                    saveBtn.id = 'save-record-btn';
+                    saveBtn.className = 'action-btn';
+                    saveBtn.innerHTML =
+                        '<i class="icon"></i><span>Save Record</span>';
+
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.type = 'button';
+                    cancelBtn.id = 'cancel-record-btn';
+                    cancelBtn.className = 'action-btn';
+                    cancelBtn.innerHTML =
+                        '<i class="icon"></i><span>Cancel Record</span>';
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.id = 'delete-record-btn';
+                    deleteBtn.className = 'action-btn';
+                    deleteBtn.innerHTML =
+                        '<i class="icon"></i><span>Delete Record</span>';
+
+                    const saveLink = document.createElement('a');
+                    saveLink.href = '#';
+                    saveLink.className = 'action-link';
+                    saveLink.innerHTML =
+                        '<i class="icon"></i><span>Save Link</span>';
+
+                    const cancelLink = document.createElement('a');
+                    cancelLink.href = '#';
+                    cancelLink.className = 'action-link';
+                    cancelLink.innerHTML =
+                        '<i class="icon"></i><span>Cancel Link</span>';
+
+                    container.append(
+                        saveBtn,
+                        cancelBtn,
+                        deleteBtn,
+                        saveLink,
+                        cancelLink,
+                    );
+                    document.body.appendChild(container);
+
+                    const savedRegular = await sdk.saveClickData(
+                        saveBtn,
+                        'Save Record',
+                        { slowPlaybackTime: '0' },
+                    );
+                    const savedPersonal = await sdk.saveClickData(
+                        saveBtn,
+                        'Save Record',
+                        { isPersonal: true, slowPlaybackTime: '0' },
+                    );
+                    const savedSentinelLink = await sdk.saveClickData(
+                        saveLink,
+                        'Save Link',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    // Remove recorded targets: first test with 2 contradicting siblings, then 1 sole contradicting sibling, plus sentinel href="#"
+                    saveBtn.remove();
+                    saveLink.remove();
+
+                    const clicked = [];
+                    cancelBtn.addEventListener('click', () =>
+                        clicked.push('cancel'),
+                    );
+                    deleteBtn.addEventListener('click', () =>
+                        clicked.push('delete'),
+                    );
+                    cancelLink.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        clicked.push('cancel-link');
+                    });
+
+                    const multiMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedRegular,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    // Remove deleteBtn so only sole contradicting sibling cancelBtn remains
+                    deleteBtn.remove();
+
+                    const soleRegularMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedRegular,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    const solePersonalMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedPersonal,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    const sentinelLinkMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedSentinelLink,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return {
+                        multiMatched,
+                        soleRegularMatched,
+                        solePersonalMatched,
+                        sentinelLinkMatched,
+                        clicked,
+                    };
+                });
+
+                assert.equal(outcome.multiMatched, false);
+                assert.equal(outcome.soleRegularMatched, false);
+                assert.equal(outcome.solePersonalMatched, false);
+                assert.equal(outcome.sentinelLinkMatched, false);
+                assert.deepEqual(outcome.clicked, []);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '19. Playback falls back from AND class query to tag lookup when an app dynamic class shifts to a sibling',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.id = 'dynamic-class-fallback-lab';
+
+                    const dashboardTab = document.createElement('div');
+                    dashboardTab.className = 'nav-tab Mui-selected';
+                    dashboardTab.title = 'Dashboard';
+                    dashboardTab.innerHTML =
+                        '<i class="tab-icon"></i><span>Dashboard</span>';
+
+                    const settingsTab = document.createElement('div');
+                    settingsTab.className = 'nav-tab';
+                    settingsTab.title = 'Settings';
+                    settingsTab.innerHTML =
+                        '<i class="tab-icon"></i><span>Settings</span>';
+
+                    container.append(dashboardTab, settingsTab);
+                    document.body.appendChild(container);
+
+                    const saved = await sdk.saveClickData(
+                        dashboardTab,
+                        'Dashboard',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    // App-specific active class shifts from Dashboard to Settings
+                    dashboardTab.className = 'nav-tab';
+                    settingsTab.className = 'nav-tab Mui-selected';
+                    container.style.marginTop = '40px';
+
+                    const clicked = [];
+                    dashboardTab.addEventListener('click', () =>
+                        clicked.push('dashboard'),
+                    );
+                    settingsTab.addEventListener('click', () =>
+                        clicked.push('settings'),
+                    );
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: saved,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return { matched, clicked };
+                });
+
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['dashboard']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
 });

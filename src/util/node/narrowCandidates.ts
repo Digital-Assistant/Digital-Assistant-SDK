@@ -267,3 +267,274 @@ export const narrowCandidates = (
 
     return current;
 };
+
+const BUTTON_INPUT_TYPES = new Set(['submit', 'button', 'reset']);
+
+const isNavigationalHref = (href: string): boolean => {
+    const trimmed = href.trim();
+    if (trimmed === '' || trimmed === '#' || trimmed === '#!') {
+        return false;
+    }
+    if (/^javascript:/i.test(trimmed)) {
+        return false;
+    }
+    if (trimmed.endsWith('#') || trimmed.endsWith('#!')) {
+        try {
+            const parsed = new URL(trimmed, 'http://uda.invalid');
+            if (
+                parsed.hash === '' ||
+                parsed.hash === '#' ||
+                parsed.hash === '#!'
+            ) {
+                return false;
+            }
+        } catch {
+            return false;
+        }
+    }
+    return true;
+};
+
+const getNavigationalRecordedHrefs = (
+    recordedElement: SerializedDomNode | null | undefined,
+): string[] => {
+    if (!recordedElement) {
+        return [];
+    }
+    const rawAttrHref = getTrimmedString(recordedElement.attributes?.href);
+    if (rawAttrHref !== '' && !isNavigationalHref(rawAttrHref)) {
+        return [];
+    }
+    return getRecordedHrefs(recordedElement).filter(isNavigationalHref);
+};
+
+const isButtonInputType = (
+    recordedElement: SerializedDomNode | null | undefined,
+    candidate: HTMLElement,
+): boolean => {
+    const recordedType = getRecordedField(
+        recordedElement,
+        'type',
+    ).toLowerCase();
+    const candidateType = getTrimmedString(
+        candidate.getAttribute('type') ??
+            ('type' in candidate
+                ? String((candidate as HTMLInputElement).type)
+                : ''),
+    ).toLowerCase();
+    const effectiveType = recordedType || candidateType;
+    return BUTTON_INPUT_TYPES.has(effectiveType);
+};
+
+/**
+ * Returns `true` when `candidate` contradicts **every** identifying attribute
+ * recorded for the step (`label`, navigational `href`, `name`, `aria-label`,
+ * `title`, `placeholder`, `alt`, button `value`, `id`).
+ *
+ * When zero identifying attributes were recorded (or at least one attribute is
+ * consistent), returns `false` so legitimate dynamic mutations (such as
+ * regenerated IDs, Step Editing renames, or personal-data text changes) still
+ * succeed.
+ */
+export const contradictsAllRecordedAttributes = (
+    candidate: HTMLElement | null | undefined,
+    recordedNode?: RecordedNodeLike | null,
+    recordedNodeData?: RecordedObjectData | null,
+    isPersonalNode = false,
+): boolean => {
+    if (!candidate) {
+        return true;
+    }
+
+    const recordedElement = recordedNodeData?.node;
+    let checkedAttributes = 0;
+    let matchedAttributes = 0;
+
+    // 1. Label / innerText check (skipped for personal nodes whose text is dynamic)
+    if (!isPersonalNode) {
+        const hasOriginalLabel =
+            normalizeWhitespaceAndCase(
+                recordedNodeData?.meta?.originalLabel,
+            ) !== '';
+        const rawRecordedLabel =
+            normalizeWhitespaceAndCase(recordedNodeData?.meta?.originalLabel) ||
+            normalizeWhitespaceAndCase(recordedNode?.node?.clickednodename) ||
+            normalizeWhitespaceAndCase(recordedNode?.clickednodename);
+        const normalizedDisplayText = normalizeWhitespaceAndCase(
+            recordedNodeData?.meta?.displayText,
+        );
+        const recordedTagLower =
+            typeof recordedElement?.nodeName === 'string'
+                ? recordedElement.nodeName.trim().toLowerCase()
+                : '';
+
+        // Skip generic tag-name fallback labels ('DIV', 'I') and legacy Step Editing / special-node displayText renames.
+        const isGenericTagLabel =
+            rawRecordedLabel !== '' && rawRecordedLabel === recordedTagLower;
+        const isEditedDisplayLabel =
+            !hasOriginalLabel &&
+            rawRecordedLabel !== '' &&
+            normalizedDisplayText !== '' &&
+            rawRecordedLabel === normalizedDisplayText;
+        const recordedLabel =
+            isGenericTagLabel || isEditedDisplayLabel ? '' : rawRecordedLabel;
+
+        // Skip volatile <select> innerText (concatenated <option> list changes dynamically).
+        const isSelectNode =
+            recordedTagLower === 'select' ||
+            candidate.nodeName.toLowerCase() === 'select';
+        const recordedInnerText = isSelectNode
+            ? ''
+            : normalizeWhitespaceAndCase(recordedElement?.innerText);
+
+        if (recordedLabel !== '' || recordedInnerText !== '') {
+            checkedAttributes += 1;
+            const candidateLabel = normalizeWhitespaceAndCase(
+                getClickedInputLabels(candidate),
+            );
+            const rawCandidateText =
+                typeof candidate.innerText === 'string' &&
+                candidate.innerText.trim() !== ''
+                    ? candidate.innerText
+                    : candidate.textContent;
+            const candidateInnerText =
+                normalizeWhitespaceAndCase(rawCandidateText);
+            const matchesExpandToggle =
+                recordedHasClass(recordedElement, 'expand-button') &&
+                Boolean(candidate.classList?.contains('expand-button'));
+
+            const labelMatches =
+                (recordedLabel !== '' &&
+                    (candidateLabel === recordedLabel ||
+                        candidateInnerText === recordedLabel)) ||
+                (recordedInnerText !== '' &&
+                    (candidateLabel === recordedInnerText ||
+                        candidateInnerText === recordedInnerText)) ||
+                matchesExpandToggle;
+
+            if (labelMatches) {
+                matchedAttributes += 1;
+            }
+        }
+    }
+
+    // 2. Navigational href check (ignores sentinel '#', '#!', and 'javascript:*' action links)
+    const recordedHrefs = getNavigationalRecordedHrefs(recordedElement);
+    if (recordedHrefs.length > 0) {
+        checkedAttributes += 1;
+        const recordedRelativeHrefs = Array.from(
+            new Set(recordedHrefs.map(extractRelativeHref)),
+        );
+        if (
+            matchesHrefExact(candidate, recordedHrefs) ||
+            matchesHrefRelative(candidate, recordedRelativeHrefs)
+        ) {
+            matchedAttributes += 1;
+        }
+    }
+
+    // 3. name check
+    const recordedName = getRecordedField(recordedElement, 'name');
+    if (recordedName !== '') {
+        checkedAttributes += 1;
+        if (matchesName(candidate, recordedName)) {
+            matchedAttributes += 1;
+        }
+    }
+
+    // 4a. aria-label check
+    const recordedAriaLabel = (
+        getTrimmedString(recordedElement?.attributes?.['aria-label']) ||
+        getTrimmedString(recordedElement?.ariaLabel)
+    ).toLowerCase();
+    if (recordedAriaLabel !== '') {
+        checkedAttributes += 1;
+        const candidateAriaLabel = getTrimmedString(
+            candidate.getAttribute('aria-label'),
+        ).toLowerCase();
+        if (candidateAriaLabel === recordedAriaLabel) {
+            matchedAttributes += 1;
+        }
+    }
+
+    // 4b. title check
+    const recordedTitle = getRecordedField(
+        recordedElement,
+        'title',
+    ).toLowerCase();
+    if (recordedTitle !== '') {
+        checkedAttributes += 1;
+        const candidateTitle = getTrimmedString(
+            candidate.getAttribute('title') ?? candidate.title,
+        ).toLowerCase();
+        if (candidateTitle === recordedTitle) {
+            matchedAttributes += 1;
+        }
+    }
+
+    // 4c. placeholder check
+    const recordedPlaceholder = getRecordedField(
+        recordedElement,
+        'placeholder',
+    ).toLowerCase();
+    if (recordedPlaceholder !== '') {
+        checkedAttributes += 1;
+        const candidatePlaceholder = getTrimmedString(
+            candidate.getAttribute('placeholder') ??
+                ('placeholder' in candidate
+                    ? (candidate as HTMLInputElement).placeholder
+                    : ''),
+        ).toLowerCase();
+        if (candidatePlaceholder === recordedPlaceholder) {
+            matchedAttributes += 1;
+        }
+    }
+
+    // 4d. alt check (images / image inputs)
+    const recordedAlt = getRecordedField(recordedElement, 'alt').toLowerCase();
+    if (recordedAlt !== '') {
+        checkedAttributes += 1;
+        const candidateAlt = getTrimmedString(
+            candidate.getAttribute('alt') ??
+                ('alt' in candidate ? (candidate as HTMLImageElement).alt : ''),
+        ).toLowerCase();
+        if (candidateAlt === recordedAlt) {
+            matchedAttributes += 1;
+        }
+    }
+
+    // 4e. value check (strictly for submit/button/reset inputs, never user-entered values)
+    if (
+        candidate.nodeName.toLowerCase() === 'input' &&
+        isButtonInputType(recordedElement, candidate)
+    ) {
+        const recordedValue = getRecordedField(
+            recordedElement,
+            'value',
+        ).toLowerCase();
+        if (recordedValue !== '') {
+            checkedAttributes += 1;
+            const candidateValue = getTrimmedString(
+                candidate.getAttribute('value') ??
+                    (candidate as HTMLInputElement).value,
+            ).toLowerCase();
+            if (candidateValue === recordedValue) {
+                matchedAttributes += 1;
+            }
+        }
+    }
+
+    // 5. id check
+    const recordedId = getRecordedField(recordedElement, 'id');
+    if (recordedId !== '') {
+        checkedAttributes += 1;
+        const candidateId = getTrimmedString(
+            candidate.id || candidate.getAttribute('id'),
+        );
+        if (candidateId === recordedId) {
+            matchedAttributes += 1;
+        }
+    }
+
+    return checkedAttributes > 0 && matchedAttributes === 0;
+};
