@@ -3,7 +3,7 @@ import { readSelectedRecordFromStore } from '../playbackStorage';
 import { addToolTip } from '../../notification';
 import { setInputValue } from '../setInputValue';
 import { invokeNextNode } from '../invokeNextNode';
-import { getAbsoluteOffsets, processDistanceOfNodes } from '../../node';
+import { processDistanceOfNodes } from '../../node';
 
 jest.mock('../playbackStorage', () => ({
     readSelectedRecordFromStore: jest.fn(() => ({ id: 'rec-sync' })),
@@ -16,15 +16,13 @@ jest.mock('../../error', () => ({
 }));
 jest.mock('../../translate', () => ({ translate: jest.fn((k: string) => k) }));
 jest.mock('../../node', () => ({
-    checkNodeValues: jest.fn(() => false),
-    getAbsoluteOffsets: jest.fn(() => ({ x: 0, y: 0 })),
     processDistanceOfNodes: jest.fn((nodes: any[]) => nodes[0]),
 }));
 
 const makeSelectedNode = (inputType = '') => ({
     objectdata: JSON.stringify({
         meta: { inputType },
-        node: { nodeName: 'DIV', offset: null },
+        node: { nodeName: 'DIV' },
     }),
 });
 
@@ -310,16 +308,15 @@ describe('matchLLMInputToNode', () => {
         expect(invokeNextNode).toHaveBeenCalledWith(expectedMatch, 250);
     });
 
-    it('should match fallback element by exact offset when recorded offset is present', () => {
+    it('should disambiguate same-text fallback elements via processDistanceOfNodes even when node.offset is present', () => {
         document.body.innerHTML = `<div>Same</div><div>Same</div>`;
         const divs = document.querySelectorAll('div');
-        (getAbsoluteOffsets as jest.Mock).mockImplementation((el: Element) =>
-            el === divs[1] ? { x: 40, y: 80 } : { x: 10, y: 20 },
-        );
+        (processDistanceOfNodes as jest.Mock).mockReturnValue(divs[1]);
         const selectedNode = {
             objectdata: JSON.stringify({
                 meta: { inputType: 'option' },
-                node: { nodeName: 'DIV', offset: { x: 40, y: 80 } },
+                node: { nodeName: 'DIV', offset: { x: 10, y: 20 } },
+                locator: { version: 2, geometry: { positionMode: 'static' } },
             }),
         };
         const details = makeRecordingDetails([
@@ -334,6 +331,11 @@ describe('matchLLMInputToNode', () => {
         );
 
         expect(result).toBe(true);
+        expect(processDistanceOfNodes).toHaveBeenCalledWith(
+            [divs[0], divs[1]],
+            { nodeName: 'DIV', offset: { x: 10, y: 20 } },
+            { version: 2, geometry: { positionMode: 'static' } },
+        );
         expect(invokeNextNode).toHaveBeenCalledWith(divs[1], 300);
     });
 
@@ -392,5 +394,35 @@ describe('matchLLMInputToNode', () => {
 
         expect(result).toBe(false);
         expect(invokeNextNode).not.toHaveBeenCalled();
+    });
+
+    it('should skip excluded UDA/[inert] elements and prefer rendered candidates in fallback matching', () => {
+        document.body.innerHTML = `
+            <div class="uda_exclude"><div>Target</div></div>
+            <div style="display: none">Target</div>
+            <div id="visible-target">Target</div>
+        `;
+        const visible = document.getElementById(
+            'visible-target',
+        ) as HTMLDivElement;
+        Object.defineProperty(visible, 'getClientRects', {
+            configurable: true,
+            value: () => [{ width: 80, height: 24 }],
+        });
+
+        const details = makeRecordingDetails([
+            { Input: 'option', InputValue: 'Target', found: true },
+        ]);
+
+        const result = matchLLMInputToNode(
+            document.createElement('div'),
+            makeSelectedNode('option'),
+            details,
+            100,
+        );
+
+        expect(result).toBe(true);
+        expect(processDistanceOfNodes).not.toHaveBeenCalled();
+        expect(invokeNextNode).toHaveBeenCalledWith(visible, 100);
     });
 });

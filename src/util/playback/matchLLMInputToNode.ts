@@ -1,6 +1,10 @@
 import type { RecordedNodeLocator } from '../../models/RecordedObjectData';
 import { UDAConsoleLogger } from '../error';
-import { getAbsoluteOffsets, processDistanceOfNodes } from '../node';
+import { processDistanceOfNodes } from '../node';
+import {
+    isExcludedPlaybackElement,
+    preferRenderedCandidates,
+} from '../node/isRendered';
 import { addToolTip } from '../notification';
 import { translate } from '../translate';
 import { invokeNextNode } from './invokeNextNode';
@@ -17,7 +21,7 @@ interface LlmInputEntry {
 
 interface RecordedElementSnapshot {
     nodeName?: string;
-    offset?: { x: number; y: number } | null;
+    nodeInfo?: Record<string, unknown>;
 }
 
 interface RecordedNodePayload {
@@ -211,39 +215,33 @@ const findFallbackElementByTextAndDistance = (
     const matchedElements: HTMLElement[] = [];
 
     for (const compareElement of Array.from(nodes)) {
+        if (isExcludedPlaybackElement(compareElement)) {
+            continue;
+        }
         if (
             compareElement.nodeName.toLowerCase() !== expectedTag ||
             compareElement.textContent?.trim().toLowerCase() !== expectedText
         ) {
             continue;
         }
-
-        if (originalElement.offset) {
-            const offsets = getAbsoluteOffsets(compareElement);
-            if (
-                offsets.x === originalElement.offset.x &&
-                offsets.y === originalElement.offset.y
-            ) {
-                return compareElement;
-            }
-        }
         matchedElements.push(compareElement);
     }
 
-    if (matchedElements.length === 1) {
-        return matchedElements[0];
+    const candidates = preferRenderedCandidates(matchedElements).candidates;
+
+    if (candidates.length === 1) {
+        return candidates[0];
     }
 
-    if (matchedElements.length > 1) {
+    if (candidates.length > 1) {
         return (
             (recordedLocator
                 ? processDistanceOfNodes(
-                      matchedElements,
+                      candidates,
                       originalElement,
                       recordedLocator,
                   )
-                : processDistanceOfNodes(matchedElements, originalElement)) ||
-            null
+                : processDistanceOfNodes(candidates, originalElement)) || null
         );
     }
 
