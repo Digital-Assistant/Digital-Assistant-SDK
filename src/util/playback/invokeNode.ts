@@ -11,6 +11,7 @@ import { searchNodes } from '../node';
 import { addNotification } from '../notification';
 import { delay } from './delay';
 import { nodeConfig } from '../node';
+import { isExcludedPlaybackElement } from '../node/isRendered';
 
 const DYNAMIC_STATE_CLASSES = new Set([
     'ng-star-inserted',
@@ -132,6 +133,7 @@ export const matchNode = async (recordedNode: any) => {
         | HTMLCollectionOf<Element>
         | NodeListOf<Element>
         | never[] = [];
+    let usedClassSelector = false;
     const originalElement = originalNode?.node;
 
     // Attempt to find elements by escaped AND class selector for common tags (span, div).
@@ -157,6 +159,7 @@ export const matchNode = async (recordedNode: any) => {
             const selector = `${tag}.${escapedClasses.join('.')}`;
             try {
                 clickObjects = document.querySelectorAll(selector);
+                usedClassSelector = clickObjects.length > 0;
             } catch {
                 clickObjects = [];
             }
@@ -168,58 +171,76 @@ export const matchNode = async (recordedNode: any) => {
         clickObjects = document.getElementsByTagName(originalElement.nodeName);
     }
 
-    const compareElements: any = []; // Stores elements for the old search logic.
-    const matchedElements: any = []; // Stores elements that match by node name.
-    let finalMatchElement: any = null; // The best matching element found.
+    const resolveCandidates = async (
+        elements: HTMLCollectionOf<Element> | NodeListOf<Element> | never[],
+    ): Promise<Element | null> => {
+        const compareElements: Array<{ nodeName: string; node: Element }> = []; // Stores elements for the old search logic.
+        const matchedElements: Element[] = []; // Stores elements that match by node name.
+        let match: Element | null = null; // The best matching element found.
 
-    // Iterate through potential live elements to find a match.
-    for (let i = 0; i < clickObjects.length; i++) {
-        const compareElement = clickObjects[i];
-        // Only compare elements with the same node name.
-        if (
-            originalElement?.nodeName &&
-            compareElement.nodeName.toLowerCase() ===
-                originalElement.nodeName.toLowerCase()
-        ) {
-            // If the original recorded element had offset information, try to find an exact match by coordinates.
-            if (originalElement.offset) {
-                const _offsets = getAbsoluteOffsets(
-                    compareElement as HTMLElement,
-                );
-                if (
-                    _offsets.x == originalElement.offset.x &&
-                    _offsets.y == originalElement.offset.y
-                ) {
-                    finalMatchElement = compareElement; // Exact match found.
-                    break; // Exit loop early.
-                }
+        // Iterate through potential live elements to find a match.
+        for (let i = 0; i < elements.length; i++) {
+            const compareElement = elements[i];
+            if (isExcludedPlaybackElement(compareElement)) {
+                continue;
             }
-            // Add to `compareElements` for the old search logic if no exact match is found yet.
-            compareElements.push({
-                nodeName: compareElement.nodeName,
-                node: compareElement,
-            });
+            // Only compare elements with the same node name.
+            if (
+                originalElement?.nodeName &&
+                compareElement.nodeName.toLowerCase() ===
+                    originalElement.nodeName.toLowerCase()
+            ) {
+                // If the original recorded element had offset information, try to find an exact match by coordinates.
+                if (originalElement.offset) {
+                    const _offsets = getAbsoluteOffsets(
+                        compareElement as HTMLElement,
+                    );
+                    if (
+                        _offsets.x == originalElement.offset.x &&
+                        _offsets.y == originalElement.offset.y
+                    ) {
+                        match = compareElement; // Exact match found.
+                        break; // Exit loop early.
+                    }
+                }
+                // Add to `compareElements` for the old search logic if no exact match is found yet.
+                compareElements.push({
+                    nodeName: compareElement.nodeName,
+                    node: compareElement,
+                });
+            }
         }
-    }
 
-    // If an exact match wasn't found, apply further matching strategies.
-    if (finalMatchElement === null) {
-        if (matchedElements.length == 1) {
-            // If only one element matched by node name, it's the final match.
-            finalMatchElement = matchedElements[0];
-        } else if (matchedElements.length > 1) {
-            // If multiple elements matched by node name, use distance-based processing to find the closest.
-            finalMatchElement = processDistanceOfNodes(
-                matchedElements,
-                recordedNode,
-            );
-        } else if (matchedElements.length === 0) {
-            // If no elements matched by node name, fall back to the older, more general search logic.
-            finalMatchElement = await searchNodes(
-                recordedNode,
-                compareElements,
-            );
+        // If an exact match wasn't found, apply further matching strategies.
+        if (match === null) {
+            if (matchedElements.length == 1) {
+                // If only one element matched by node name, it's the final match.
+                match = matchedElements[0];
+            } else if (matchedElements.length > 1) {
+                // If multiple elements matched by node name, use distance-based processing to find the closest.
+                match = processDistanceOfNodes(matchedElements, recordedNode);
+            } else if (matchedElements.length === 0) {
+                // If no elements matched by node name, fall back to the older, more general search logic.
+                match = await searchNodes(recordedNode, compareElements);
+            }
         }
+
+        return match;
+    };
+
+    let finalMatchElement: any = await resolveCandidates(clickObjects);
+
+    // If an AND class selector returned only non-matching elements (e.g. an app-specific dynamic
+    // state class shifted to a sibling), retry with the full tag fallback before failing.
+    if (
+        finalMatchElement === null &&
+        usedClassSelector &&
+        originalElement?.nodeName
+    ) {
+        const tagFallback = document.getElementsByTagName(
+            originalElement.nodeName,
+        );
+        finalMatchElement = await resolveCandidates(tagFallback);
     }
 
     // If a matching element is found, invoke the action on it.

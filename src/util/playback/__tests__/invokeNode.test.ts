@@ -555,5 +555,68 @@ describe('invokeNode', () => {
             expect(throwFallbackResult).toBe(true);
             expect(document.getElementsByTagName).toHaveBeenCalledWith('SPAN');
         });
+
+        it('retries with getElementsByTagName when AND class selector returns only non-matching elements', async () => {
+            const shiftedSibling = document.createElement('div');
+            shiftedSibling.className = 'nav-tab Mui-selected';
+            const realTarget = document.createElement('div');
+            realTarget.className = 'nav-tab';
+
+            originalNodeData.node.nodeName = 'DIV';
+            originalNodeData.node.className = 'nav-tab Mui-selected';
+
+            (document.querySelectorAll as jest.Mock).mockReturnValue([
+                shiftedSibling,
+            ]);
+            (document.getElementsByTagName as jest.Mock).mockReturnValue([
+                shiftedSibling,
+                realTarget,
+            ]);
+            (searchNodes as jest.Mock)
+                .mockResolvedValueOnce(null)
+                .mockResolvedValueOnce(realTarget);
+
+            const result = await invokeNode.matchNode(recordedNode);
+
+            expect(result).toBe(true);
+            expect(document.querySelectorAll).toHaveBeenCalledWith(
+                'div.nav-tab.Mui-selected',
+            );
+            expect(document.getElementsByTagName).toHaveBeenCalledWith('DIV');
+            expect(searchNodes).toHaveBeenCalledTimes(2);
+            expect(matchAction).toHaveBeenCalledWith(
+                realTarget,
+                recordedNode.node,
+                recordedNode.selectedRecordingDetails,
+            );
+        });
+
+        it('skips excluded elements (#udan-react-root, .uda_exclude, [inert]) even on exact-offset match', async () => {
+            const udaRoot = document.createElement('div');
+            udaRoot.id = 'udan-react-root';
+            const excludedBtn = document.createElement('button');
+            udaRoot.appendChild(excludedBtn);
+            document.body.appendChild(udaRoot);
+
+            try {
+                originalNodeData.node.offset = { x: 100, y: 150 };
+                (document.getElementsByTagName as jest.Mock).mockReturnValue([
+                    excludedBtn,
+                ]);
+                (getAbsoluteOffsets as jest.Mock).mockReturnValue({
+                    x: 100,
+                    y: 150,
+                });
+                (searchNodes as jest.Mock).mockResolvedValue(null);
+
+                const result = await invokeNode.matchNode(recordedNode);
+
+                expect(result).toBe(false);
+                expect(matchAction).not.toHaveBeenCalled();
+                expect(searchNodes).toHaveBeenCalledWith(recordedNode, []);
+            } finally {
+                udaRoot.remove();
+            }
+        });
     });
 });
