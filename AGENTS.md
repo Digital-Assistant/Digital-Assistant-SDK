@@ -43,10 +43,11 @@ Run from repo root.
 - `npm run format` — Prettier write over the whole tree, minus `.prettierignore` (Markdown and tool-written files)
 - `npm run format:check` — Prettier check (verify only, no writes), then `npm run lint`
 - `npm run typecheck` — `tsc --noEmit`
-- `npm run api:check` — emit declarations (`api:types`) and verify public API exports against `etc/digital-assistant-sdk.api.md`
-- `npm run api:update` — regenerate declarations and update `etc/digital-assistant-sdk.api.md` locally
+- `npm run api:check` — emit declarations (`api:types`) and verify public API exports against `etc/digital-assistant-sdk.api.md` and `etc/digital-assistant-sdk-browser-env.api.md`
+- `npm run api:update` — regenerate declarations and update both API reports locally
 - `npm run check` — `format:check` (Prettier and lint) → `typecheck` → `test:coverage` (full local gate)
-- `npm run pack:check` — verify an `npm pack` tarball without rebuilding (`scripts/ci/pack-check.sh <package.tgz>`)
+- `npm run pack:check` — verify an `npm pack` tarball without rebuilding (`scripts/ci/pack-check.sh <package.tgz>`); pack a production build
+- `node scripts/ci/check-browser-env.mjs --dist=dist` — check the built `browser-env` bundles (run `npm run build:prod` first)
 - `npm run security` — `npm audit` gate: production deps at `high` + `critical` anywhere (dev-only toolchain advisories are reported but non-blocking)
 - `npm run clean` — remove `dist/`
 - `npm run env:generate` — generate `environments/<BUILD_ENV>.env` from env vars (`scripts/generate-env.mjs`, default `local`; `--force` to overwrite)
@@ -58,6 +59,8 @@ After any code change, run `npm run check` (or the individual gates) and `npm ru
 ## 4. Architecture Map
 
 Entry point `src/index.ts` bootstraps everything and exposes the public surface: `DigitalAssistantCore` class, `DigitalAssistantConfiguration`, `AppConfig`, `CustomConfig`, `AuthConfig`/`AuthDataConfig`, `store`, slices, selectors, services, configs, models, and utils. It also attaches `UDAPluginSDK`/`UDAGlobalConfig`/`UDAAuthConfig`/`UDAAuthDataConfig` to `window`/`global`.
+
+A second entry point, `src/browser-env.ts` (`@udan/digital-assistant-sdk/browser-env`), exports only `checkBrowser`, `getBrowserVar`, `checkScreenSize` and the screen-check types. It must never reach a module that holds a token, session name, config, store or logger; `src/__tests__/browserEnvImports.test.ts` enforces the import list ([ADR 0009](docs/adr/0009-browser-env-entry.md)).
 
 | Directory | Responsibility |
 |---|---|
@@ -73,7 +76,7 @@ Known hotspots (high fan-in — treat changes here as risky): `store/middleware/
 
 ## 5. Build & Environment Matrix
 
-- Webpack config: `webpack.config.js` (single config, `--env build=<local|development|production|qa>`). Output goes to `dist/` (`index.cjs.js`, `index.esm.mjs`, `index.d.ts`, `index.d.mts`).
+- Webpack config: `webpack.config.js` (single config, `--env build=<local|development|production|qa>`). Output goes to `dist/` (`index.cjs.js`, `index.esm.mjs`, `index.d.ts`, `index.d.mts`, and `browser-env.cjs.js`, `browser-env.esm.mjs`, `browser-env.d.ts`, `browser-env.d.mts`).
 - Environment variables are loaded per env via dotenv-webpack from `environments/<env>.env` (gitignored). `environments/local.env.example` is the committed schema; it activates dotenv-webpack `safe` mode, so every key it declares must be present in `<env>.env` (empty values are allowed). Local dev copies the example to `local.env`; CI generates `local.env` via `npm run env:generate` from environment variables.
 - **Runtime environment**: one build serves TEST and PROD. `src/config/environment.ts` reads `globalThis.UDAGlobalConfig` on every call (not `window`: the extension background worker has none). Per URL: explicit page key (`apiBaseUrl`, `tokenUrl`, `llmUrl`, `keycloakUrl`) → build default for `environment` (`baseProdURL`/`baseTestURL`, `tokenProdUrl`/`tokenTestUrl`, `llmProdUrl`/`llmTestUrl`, `keycloakProdUrl`/`keycloakTestUrl`); default `PROD`. `ApiClient({ baseURL })`/`updateBaseURL()` still win for API calls. Host-page guide: `USAGE.md`.
 - `scripts/ci/check-build-env.mjs` runs after the build in CI and before publish: it fails if a PROD URL default is empty or not inlined in `dist/`, or if a secret key has a value or appears in `dist/` (names only in logs). `--allow-empty-urls` turns empty URLs into warnings (PRs into `dev`).
@@ -133,7 +136,7 @@ Standard change loop:
    npx jest src/config/__tests__/environment.test.ts    # one test file
    ```
 
-5. Run `npm run build` to confirm the bundle compiles, then run `npm run api:check`, `npm run test:contract`, and `npm run test:browser` (update `etc/digital-assistant-sdk.api.md` with `npm run api:update` when public exports intentionally change).
+5. Run `npm run build` to confirm the bundle compiles, then run `npm run api:check`, `npm run test:contract`, and `npm run test:browser` (update the API reports in `etc/` with `npm run api:update` when public exports intentionally change).
 6. Public API changes ship through the release pipeline — `dist/` is built in CI and never committed (see § 7).
 
 **Verify an SDK change in the Client before any release** (stages LOCAL, TEST and PROD: [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md), "LOCAL, TEST and PROD"):
@@ -201,7 +204,7 @@ fix what the hook reports.
 | `npm run typecheck` | CI / `verify` | **Blocking** |
 | `npm run format:check` | CI / `verify` | **Blocking** |
 | `npm run lint` | CI / `verify` | **Blocking** (legacy debt reported as warnings) |
-| `npm run api:check` | CI / `verify` | **Blocking** (public API matches `etc/digital-assistant-sdk.api.md`) |
+| `npm run api:check` | CI / `verify` | **Blocking** (public API matches the two reports in `etc/`) |
 | `npm test` | CI / `verify` | **Blocking** |
 | `npm run test:browser` | CI / `browser-tests` | **Blocking** |
 | `npm run test:contract` | CI / `contract-tests` | **Blocking** |

@@ -15,15 +15,20 @@ Thank you for helping. This page says how a change reaches `dev`. Setup and the 
 
 ## Public API report and package checks
 
-[`etc/digital-assistant-sdk.api.md`](etc/digital-assistant-sdk.api.md) lists the public API of the SDK.
-[API Extractor](https://api-extractor.com/) generates it from the source; do not edit it by hand.
+Two reports list the public API of the SDK, one for each entry point:
 
-- `npm run api:check` fails when the public API differs from the report. CI runs it.
-- `npm run api:update` rewrites the report. Run it after you change the public API, read the diff and
+- [`etc/digital-assistant-sdk.api.md`](etc/digital-assistant-sdk.api.md): the main entry.
+- [`etc/digital-assistant-sdk-browser-env.api.md`](etc/digital-assistant-sdk-browser-env.api.md): the `browser-env`
+  entry.
+
+[API Extractor](https://api-extractor.com/) generates them from the source; do not edit them by hand.
+
+- `npm run api:check` fails when the public API differs from a report. CI runs it.
+- `npm run api:update` rewrites both reports. Run it after you change the public API, read the diff and
   commit it with the change. A removed or changed line can break the callers of the SDK.
 
 CI also packs the built package and runs `publint` and `@arethetypeswrong/cli` on the tarball. Their
-versions are pinned in `scripts/ci/pack-tools`. To run the same checks, build, then:
+versions are pinned in `scripts/ci/pack-tools`. To run the same checks, run `npm run build:prod`, then:
 
 ```sh
 npm pack --ignore-scripts

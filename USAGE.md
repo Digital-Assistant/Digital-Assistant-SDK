@@ -177,6 +177,30 @@ import { AppConfig } from '@udan/digital-assistant-sdk';
 AppConfig({ environment: 'TEST' });
 ```
 
+## Browser and screen checks only
+
+`@udan/digital-assistant-sdk/browser-env` is a small entry point for code that needs only these checks, such as
+an extension content script. It does not load the rest of the SDK and sets nothing on `globalThis`.
+
+```typescript
+import {
+    checkBrowser,
+    checkScreenSize,
+    getBrowserVar,
+} from '@udan/digital-assistant-sdk/browser-env';
+
+const { enableUDAPlugin } = checkBrowser();
+const { enablePluginForScreen, reason } = checkScreenSize();
+const browserVar = getBrowserVar(); // the extension API namespace, else the detected browser
+```
+
+It also exports the types `CheckScreenSizeResult`, `CheckScreenSizeOptions`, `ScreenResolutionInfo` and
+`ScreenWindow`. `checkScreenSize` takes the same arguments and returns the same result as in the main entry.
+
+It differs from the main entry in one way: a failed screen check does not go to the remote error log
+(`logging/error`). The entry only calls `console.error`, and the production build removes `console` calls. Read
+`reason` in the result to see why a check failed.
+
 ## Framework-Agnostic Usage
 
 ### Basic Usage
