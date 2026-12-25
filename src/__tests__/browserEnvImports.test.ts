@@ -29,9 +29,36 @@ const runtimeImports = (file: string): string[] => {
             target: ts.ScriptTarget.ES2020,
         },
     });
-    return ts
-        .preProcessFile(outputText, true, true)
-        .importedFiles.map((imported) => imported.fileName);
+    const specifiers: string[] = [];
+    const visit = (node: ts.Node): void => {
+        let specifier: ts.Node | undefined;
+        if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+            specifier = node.moduleSpecifier;
+        } else if (
+            ts.isCallExpression(node) &&
+            (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+                node.expression.getText() === 'require')
+        ) {
+            specifier = node.arguments[0];
+        }
+        if (specifier) {
+            specifiers.push(
+                ts.isStringLiteralLike(specifier)
+                    ? specifier.text
+                    : `not a fixed name: ${specifier.getText()}`,
+            );
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(
+        ts.createSourceFile(
+            `${file}.js`,
+            outputText,
+            ts.ScriptTarget.ES2020,
+            true,
+        ),
+    );
+    return specifiers;
 };
 
 const resolveRelative = (from: string, specifier: string): string => {

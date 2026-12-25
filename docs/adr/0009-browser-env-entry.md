@@ -25,7 +25,7 @@ the config and the storage code.
 5. The screen check logic is in [`checkScreenSizeCore.ts`](../../src/util/screen/checkScreenSizeCore.ts) and gets its
    logger as a parameter. The main entry passes the SDK loggers. `browser-env` sends errors to `console.error` and
    drops the information messages.
-6. `browser-env` does not send a failed screen check to the remote error log (`logging/error`). The main entry does.
+6. `browser-env` sends nothing to the remote error log (`logging/error`). The main entry sends a failed screen check.
 7. [`check-browser-env.mjs`](../../scripts/ci/check-browser-env.mjs) checks the built files: size under 20,480
    bytes, no forbidden SDK part, exactly the three functions, and no new `globalThis` key.
    [`pack-check.sh`](../../scripts/ci/pack-check.sh) runs it on the tarball.

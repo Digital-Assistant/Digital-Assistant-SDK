@@ -3,7 +3,7 @@
 //   - is 20,480 bytes or more;
 //   - holds the name of a part of the SDK that must not be in it;
 //   - does not export exactly checkBrowser, checkScreenSize and getBrowserVar;
-//   - adds a key to globalThis when it loads.
+//   - adds a key to globalThis when it loads, without or with a `window`.
 // Run it on a production build: a development build has inline source maps.
 //
 // Usage: node scripts/ci/check-browser-env.mjs [--dist=<dir>]
@@ -31,7 +31,11 @@ const FORBIDDEN = [
 const EXPORTS = ['checkBrowser', 'checkScreenSize', 'getBrowserVar'];
 
 // Runs in its own process, so that one bundle cannot hide the keys of another.
-async function load(file) {
+async function load(file, withWindow) {
+    if (withWindow) {
+        globalThis.window = globalThis;
+        globalThis.self = globalThis;
+    }
     const before = new Set(Reflect.ownKeys(globalThis));
     const exported = file.endsWith('.mjs')
         ? await import(pathToFileURL(file).href)
@@ -60,23 +64,29 @@ function checkBundle(file) {
         }
     }
 
-    try {
-        const output = execFileSync(
-            process.execPath,
-            [SCRIPT, `--load=${file}`],
-            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-        );
-        const { names, added } = JSON.parse(output.trim().split('\n').pop());
-        if (names.join() !== EXPORTS.join()) {
-            errors.push(
-                `exports [${names.join(', ')}]; expected [${EXPORTS.join(', ')}]`,
+    for (const mode of ['--load', '--load-with-window']) {
+        try {
+            const output = execFileSync(
+                process.execPath,
+                [SCRIPT, `${mode}=${file}`],
+                { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
             );
+            const { names, added } = JSON.parse(
+                output.trim().split('\n').pop(),
+            );
+            if (names.join() !== EXPORTS.join()) {
+                errors.push(
+                    `${mode}: exports [${names.join(', ')}]; expected [${EXPORTS.join(', ')}]`,
+                );
+            }
+            if (added.length > 0) {
+                errors.push(
+                    `${mode}: adds keys to globalThis: ${added.join(', ')}`,
+                );
+            }
+        } catch (error) {
+            errors.push(`${mode}: cannot be loaded: ${error.message}`);
         }
-        if (added.length > 0) {
-            errors.push(`adds keys to globalThis: ${added.join(', ')}`);
-        }
-    } catch (error) {
-        errors.push(`cannot be loaded: ${error.message}`);
     }
 
     return errors;
@@ -85,7 +95,13 @@ function checkBundle(file) {
 function main(argv) {
     let dist = 'dist';
     for (const arg of argv) {
-        if (arg.startsWith('--dist=')) dist = arg.slice('--dist='.length);
+        if (!arg.startsWith('--dist=')) {
+            console.error(
+                `check-browser-env: unknown argument "${arg}"; use --dist=<dir>`,
+            );
+            return 2;
+        }
+        dist = arg.slice('--dist='.length);
     }
 
     const gha = Boolean(process.env.GITHUB_ACTIONS);
@@ -111,9 +127,10 @@ function main(argv) {
     return 0;
 }
 
-const loadArg = process.argv.slice(2).find((arg) => arg.startsWith('--load='));
-if (loadArg) {
-    await load(loadArg.slice('--load='.length));
+const [, loadMode, loadFile] =
+    /^(--load|--load-with-window)=(.+)$/.exec(process.argv[2] ?? '') ?? [];
+if (loadMode) {
+    await load(loadFile, loadMode === '--load-with-window');
 } else {
     process.exitCode = main(process.argv.slice(2));
 }

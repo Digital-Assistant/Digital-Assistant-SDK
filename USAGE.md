@@ -197,9 +197,10 @@ const browserVar = getBrowserVar(); // the extension API namespace, else the det
 It also exports the types `CheckScreenSizeResult`, `CheckScreenSizeOptions`, `ScreenResolutionInfo` and
 `ScreenWindow`. `checkScreenSize` takes the same arguments and returns the same result as in the main entry.
 
-It differs from the main entry in one way: a failed screen check does not go to the remote error log
-(`logging/error`). The entry only calls `console.error`, and the production build removes `console` calls. Read
-`reason` in the result to see why a check failed.
+It differs from the main entry in one way: it sends nothing to the remote error log (`logging/error`). The entry only
+calls `console.error`, and the production build removes `console` calls. Read `reason` in the result to see why a
+check failed. An error that your `onAlert` callback throws is caught and, in the production build, not reported:
+handle it in the callback.
 
 ## Framework-Agnostic Usage
 
