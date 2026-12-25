@@ -1,0 +1,8 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/.api-extractor/types/browser-env.d.ts",
+  "apiReport": {
+    "reportFileName": "digital-assistant-sdk-browser-env"
+  }
+}

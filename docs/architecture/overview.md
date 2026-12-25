@@ -11,6 +11,7 @@ The repository declares one component: the root `package.json`. There is no work
 | Part | Path | What it does |
 |---|---|---|
 | Public surface | `src/index.ts` | Exports `DigitalAssistantCore`, configs, the store, slices, services and utils; sets the `UDA*` globals |
+| Browser checks | `src/browser-env.ts` | Exports `checkBrowser`, `getBrowserVar` and `checkScreenSize` only; sets no global |
 | Configuration | `src/config/` | `AppConfig`, `CustomConfig`, `environment.ts` (TEST or PROD URL resolver), constants, endpoints |
 | Services | `src/services/` | `apiClient`, `hostAuthToken`, `AuthManager`, and the record, search, step-editing and translate services |
 | State | `src/store/` | One Redux store with slices for flow, recording, editable step form, user, validation and notification, plus `storageMiddleware` |
@@ -20,11 +21,26 @@ The repository declares one component: the root `package.json`. There is no work
 
 ## Entry points
 
-- `src/index.ts`: the source entry point and the public API.
-- `package.json` `main`, `module`, `types` and `exports`: they point into `dist/`, which CI builds
+- `src/index.ts`: the source entry point of the main public API.
+- `src/browser-env.ts`: the source of `@udan/digital-assistant-sdk/browser-env`, a small second bundle
+  ([ADR 0009](../adr/0009-browser-env-entry.md)).
+- `package.json` `main`, `module`, `types`, `exports` and `typesVersions`: they point into `dist/`, which CI builds
   ([ADR 0004](../adr/0004-dist-built-in-ci.md)).
 - Globals for script-tag hosts: `UDAPluginSDK`, `UDAGlobalConfig`, `UDAAuthConfig` and `UDAAuthDataConfig` on
   `globalThis` (`src/index.ts`). [`USAGE.md`](../../USAGE.md) shows a host page.
+
+This diagram shows what the two entry points share. `browser-env` reaches no logger, token, config or store.
+
+```mermaid
+flowchart LR
+    Main[index.ts] --> Screen[checkScreenSize]
+    Screen --> Core[checkScreenSizeCore]
+    Screen --> Loggers[remote and console loggers]
+    Env[browser-env.ts] --> Core
+    Env --> Detect[checkBrowser and detect]
+    Env --> Console[console.error]
+    Main --> Detect
+```
 
 ## Data stores
 

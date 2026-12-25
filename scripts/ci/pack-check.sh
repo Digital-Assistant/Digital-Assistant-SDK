@@ -4,14 +4,16 @@
 # is; nothing is rebuilt.
 #
 #   1. Contents: only package.json, README, LICENSE and dist/; the entry points exist; no
-#      env files, sources, tests or nested tarballs.
+#      env files, sources, tests or nested tarballs. scripts/ci/check-browser-env.mjs
+#      checks the browser-env bundles (needs a production build).
 #   2. Env check (only with --env=<name>): scripts/ci/check-build-env.mjs runs
 #      against the unpacked dist/ and environments/<name>.env (URL defaults
 #      inlined, no secret key names or values).
 #   3. publint and @arethetypeswrong/cli, pinned in scripts/ci/pack-tools.
-#   4. A scratch project installs the tarball and loads it with ESM `import` and
-#      CJS `require`. It fails if a PROD URL default is empty (R9) or if a secret
-#      key name is in the package (R10). Logs key names only, never values.
+#   4. A scratch project installs the tarball and loads it, and its browser-env
+#      entry, with ESM `import` and CJS `require`. It fails if a PROD URL default
+#      is empty (R9) or if a secret key name is in the package (R10). Logs key
+#      names only, never values.
 #
 # Usage: scripts/ci/pack-check.sh [--env=<name>] [--allow-empty-urls] <package.tgz>
 #   --env               also run check-build-env.mjs with environments/<name>.env
@@ -30,7 +32,7 @@ for arg in "$@"; do
   case "$arg" in
     --env=*) ENV_NAME="${arg#--env=}" ;;
     --allow-empty-urls) ALLOW_EMPTY_URLS=true ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     -*) echo "pack-check: unknown option $arg" >&2; exit 2 ;;
     *) [[ -z "$TGZ" ]] || { echo "pack-check: only one tarball allowed" >&2; exit 2; }; TGZ="$arg" ;;
   esac
@@ -74,7 +76,8 @@ while IFS= read -r entry; do
     *) fail "unexpected file in tarball: $entry" ;;
   esac
 done < "$TMP/files.txt"
-for required in package/package.json package/dist/index.esm.mjs package/dist/index.cjs.js package/dist/index.d.ts package/dist/index.d.mts; do
+for required in package/package.json package/dist/index.esm.mjs package/dist/index.cjs.js package/dist/index.d.ts package/dist/index.d.mts \
+  package/dist/browser-env.esm.mjs package/dist/browser-env.cjs.js package/dist/browser-env.d.ts package/dist/browser-env.d.mts; do
   grep -qxF "$required" "$TMP/files.txt" || fail "missing from tarball: $required"
 done
 
@@ -84,6 +87,9 @@ PKG="$TMP/unpacked/package"
 PKG_NAME="$(node -p 'require(process.argv[1]).name' "$PKG/package.json")"
 PKG_VERSION="$(node -p 'require(process.argv[1]).version' "$PKG/package.json")"
 echo "package=$PKG_NAME@$PKG_VERSION"
+
+echo "==> check-browser-env (the tarball's dist/)"
+node "$ROOT/scripts/ci/check-browser-env.mjs" --dist="$PKG/dist" || fail "check-browser-env failed on the tarball"
 
 # Secret key names (R10). The list is the one check-build-env.mjs uses.
 SECRET_KEYS="$(node --input-type=module -e \
@@ -128,7 +134,12 @@ const name = process.argv[2];
 const allowEmpty = process.argv[3] === 'true';
 const out = { errors: [], warnings: [] };
 const cjs = require(name);
-import(name).then((esm) => {
+const cjsBrowserEnv = require(`${name}/browser-env`);
+Promise.all([import(name), import(`${name}/browser-env`)]).then(([esm, esmBrowserEnv]) => {
+    const required = Object.keys(cjsBrowserEnv).sort().join(', ');
+    const imported = Object.keys(esmBrowserEnv).sort().join(', ');
+    console.log(`browser-env require: ${required}; import: ${imported}`);
+    if (required !== imported) out.errors.push(`browser-env exports differ: require [${required}], import [${imported}]`);
     const cjsKeys = Object.keys(cjs).sort();
     const esmKeys = Object.keys(esm).filter((k) => k !== 'default').sort();
     console.log(`require: ${cjsKeys.length} exports; import: ${esmKeys.length} exports`);

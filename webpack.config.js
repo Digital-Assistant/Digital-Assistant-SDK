@@ -213,5 +213,40 @@ module.exports = (env, argv) => {
         },
     };
 
-    return [esmConfig, cjsConfig];
+    /**
+     * Builds of the `browser-env` entry (docs/adr/0009-browser-env-entry.md).
+     * Outputs: dist/browser-env.esm.mjs (+ dist/browser-env.d.mts) and dist/browser-env.cjs.js
+     */
+    const browserEnvEsmConfig = {
+        ...esmConfig,
+        entry: './src/browser-env.ts',
+        output: { ...esmConfig.output, filename: 'browser-env.esm.mjs' },
+        plugins: [
+            ...commonConfig.plugins,
+            {
+                apply: (compiler) => {
+                    compiler.hooks.afterEmit.tap(
+                        'WriteBrowserEnvEsmTypes',
+                        () => {
+                            fs.writeFileSync(
+                                path.resolve(
+                                    __dirname,
+                                    'dist/browser-env.d.mts',
+                                ),
+                                'export * from "./browser-env.js";\n',
+                            );
+                        },
+                    );
+                },
+            },
+        ],
+    };
+
+    const browserEnvCjsConfig = {
+        ...cjsConfig,
+        entry: './src/browser-env.ts',
+        output: { ...cjsConfig.output, filename: 'browser-env.cjs.js' },
+    };
+
+    return [esmConfig, cjsConfig, browserEnvEsmConfig, browserEnvCjsConfig];
 };
