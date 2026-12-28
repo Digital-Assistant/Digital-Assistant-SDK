@@ -1,10 +1,12 @@
 import type { RecordedNodeLocator } from '../../models/RecordedObjectData';
 import { UDAConsoleLogger } from '../error';
 import { processDistanceOfNodes } from '../node';
+import { escapeCssAttrValue } from '../node/escapeCssIdentifier';
 import {
     isExcludedPlaybackElement,
     preferRenderedCandidates,
 } from '../node/isRendered';
+import { querySelectorAllDeep } from '../node/traverseRoots';
 import { addToolTip } from '../notification';
 import { translate } from '../translate';
 import { invokeNextNode } from './invokeNextNode';
@@ -64,15 +66,33 @@ const findMatchingLlmInput = (
 };
 
 const checkMatchingGroupInput = (
+    node: HTMLInputElement,
     type: 'checkbox' | 'radio',
     name: string,
     expectedValue: string,
 ): boolean => {
     let matched = false;
-    const inputs = document.querySelectorAll<HTMLInputElement>(
-        `input[type="${type}"][name="${name}"]`,
-    );
+    const rawRoot =
+        typeof node.getRootNode === 'function'
+            ? node.getRootNode()
+            : node.ownerDocument;
+    const queryRoot: ParentNode =
+        rawRoot &&
+        typeof (rawRoot as ParentNode).querySelectorAll === 'function'
+            ? (rawRoot as ParentNode)
+            : document;
+    let inputs: NodeListOf<HTMLInputElement> | HTMLInputElement[] = [];
+    try {
+        inputs = queryRoot.querySelectorAll<HTMLInputElement>(
+            `input[type="${type}"][name="${escapeCssAttrValue(name)}"]`,
+        );
+    } catch {
+        return false;
+    }
     inputs.forEach((input) => {
+        if (isExcludedPlaybackElement(input)) {
+            return;
+        }
         if (input.value === expectedValue) {
             input.checked = true;
             matched = true;
@@ -120,7 +140,7 @@ const applyInputControlValue = (
             false,
             true,
         );
-        return checkMatchingGroupInput(inputType, node.name, inputValue);
+        return checkMatchingGroupInput(node, inputType, node.name, inputValue);
     }
 
     return false;
@@ -209,12 +229,12 @@ const findFallbackElementByTextAndDistance = (
 
     const expectedTag = originalElement.nodeName.toLowerCase();
     const expectedText = inputValue.trim().toLowerCase();
-    const nodes = document.querySelectorAll<HTMLElement>(
+    const nodes = querySelectorAllDeep(
         originalElement.nodeName.trim(),
-    );
+    ) as HTMLElement[];
     const matchedElements: HTMLElement[] = [];
 
-    for (const compareElement of Array.from(nodes)) {
+    for (const compareElement of nodes) {
         if (isExcludedPlaybackElement(compareElement)) {
             continue;
         }

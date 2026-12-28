@@ -21,6 +21,10 @@ import {
     detectPositionMode,
     isDynamicId,
 } from '../node/nodeLocator';
+import {
+    getElementsByTagNameDeep,
+    querySelectorAllDeep,
+} from '../node/traverseRoots';
 import type { RecordedObjectData } from '../../models/RecordedObjectData';
 
 const DYNAMIC_STATE_CLASSES = new Set([
@@ -49,7 +53,7 @@ const TEST_ID_ATTR_CANDIDATES = [
 
 const queryUniqueDirectMatch = (selector: string): HTMLElement | null => {
     try {
-        const matches = Array.from(document.querySelectorAll(selector)).filter(
+        const matches = querySelectorAllDeep(selector).filter(
             (el): el is HTMLElement =>
                 !isExcludedPlaybackElement(el) && isRendered(el),
         );
@@ -262,10 +266,7 @@ export const matchNode = async (recordedNode: any) => {
         return true;
     }
 
-    let clickObjects:
-        | HTMLCollectionOf<Element>
-        | NodeListOf<Element>
-        | never[] = [];
+    let clickObjects: Element[] = [];
     let usedClassSelector = false;
     const originalElement = originalNode?.node;
 
@@ -291,7 +292,7 @@ export const matchNode = async (recordedNode: any) => {
             const escapedClasses = stableClasses.map(escapeCssIdentifier);
             const selector = `${tag}.${escapedClasses.join('.')}`;
             try {
-                clickObjects = document.querySelectorAll(selector);
+                clickObjects = querySelectorAllDeep(selector);
                 usedClassSelector = clickObjects.length > 0;
             } catch {
                 clickObjects = [];
@@ -301,11 +302,11 @@ export const matchNode = async (recordedNode: any) => {
 
     // If no elements were found by class, fall back to finding all elements by tag name.
     if (clickObjects.length === 0 && originalElement?.nodeName) {
-        clickObjects = document.getElementsByTagName(originalElement.nodeName);
+        clickObjects = getElementsByTagNameDeep(originalElement.nodeName);
     }
 
     const resolveCandidates = async (
-        elements: HTMLCollectionOf<Element> | NodeListOf<Element> | never[],
+        elements: ArrayLike<Element>,
     ): Promise<Element | null> => {
         const compareElements: Array<{ nodeName: string; node: Element }> = [];
 
@@ -339,9 +340,7 @@ export const matchNode = async (recordedNode: any) => {
         usedClassSelector &&
         originalElement?.nodeName
     ) {
-        const tagFallback = document.getElementsByTagName(
-            originalElement.nodeName,
-        );
+        const tagFallback = getElementsByTagNameDeep(originalElement.nodeName);
         finalMatchElement = await resolveCandidates(tagFallback);
     }
 

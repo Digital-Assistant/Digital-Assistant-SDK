@@ -46,10 +46,14 @@ describe('isRendered', () => {
         const excludeBtn = document.createElement('button');
         excludeWrap.appendChild(excludeBtn);
 
-        const ignoreWrap = document.createElement('div');
-        ignoreWrap.setAttribute('udaIgnoreClick', 'true');
         const ignoreBtn = document.createElement('button');
-        ignoreWrap.appendChild(ignoreBtn);
+        ignoreBtn.setAttribute('udaIgnoreClick', 'true');
+
+        const ignoreContainer = document.createElement('div');
+        ignoreContainer.id = 'content';
+        ignoreContainer.setAttribute('udaIgnoreClick', 'true');
+        const childInsideIgnoreContainer = document.createElement('button');
+        ignoreContainer.appendChild(childInsideIgnoreContainer);
 
         const inertWrap = document.createElement('div');
         inertWrap.setAttribute('inert', '');
@@ -60,16 +64,35 @@ describe('isRendered', () => {
         document.body.append(
             udaRoot,
             excludeWrap,
-            ignoreWrap,
+            ignoreBtn,
+            ignoreContainer,
             inertWrap,
             normalBtn,
         );
 
         expect(isExcludedPlaybackElement(udaBtn)).toBe(true);
         expect(isExcludedPlaybackElement(excludeBtn)).toBe(true);
+        // [udaIgnoreClick] is self-only: excludes the element itself, not interactive descendants inside #content/.tabs
         expect(isExcludedPlaybackElement(ignoreBtn)).toBe(true);
+        expect(isExcludedPlaybackElement(ignoreContainer)).toBe(true);
+        expect(isExcludedPlaybackElement(childInsideIgnoreContainer)).toBe(
+            false,
+        );
         expect(isExcludedPlaybackElement(inertBtn)).toBe(true);
         expect(isExcludedPlaybackElement(normalBtn)).toBe(false);
+    });
+
+    it('excludes elements inside a same-origin iframe hosted inside .uda_exclude or [inert]', () => {
+        const excludeWrap = document.createElement('div');
+        excludeWrap.className = 'uda_exclude';
+        const iframe = document.createElement('iframe');
+        excludeWrap.appendChild(iframe);
+        document.body.appendChild(excludeWrap);
+
+        const iframeBtn = iframe.contentDocument!.createElement('button');
+        iframe.contentDocument!.body.appendChild(iframeBtn);
+
+        expect(isExcludedPlaybackElement(iframeBtn)).toBe(true);
     });
 
     it('excludes elements inside an open ShadowRoot hosted by #udan-react-root', () => {

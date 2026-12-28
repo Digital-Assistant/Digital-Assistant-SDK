@@ -22,11 +22,10 @@ const hasActiveUdaIgnoreClick = (element: Element): boolean => {
     return raw !== 'false' && raw !== '0';
 };
 
-const isSelfExcluded = (element: Element): boolean =>
+const isSubtreeBoundaryExcluded = (element: Element): boolean =>
     element.id === 'udan-react-root' ||
     Boolean(element.classList?.contains('uda_exclude')) ||
-    isElementInert(element) ||
-    hasActiveUdaIgnoreClick(element);
+    isElementInert(element);
 
 const getShadowHost = (root: Node | null): Element | null => {
     if (!root || root.nodeType !== 11 || !('host' in root)) {
@@ -36,21 +35,36 @@ const getShadowHost = (root: Node | null): Element | null => {
     return host && host.nodeType === 1 ? host : null;
 };
 
+const getHostFrameElement = (element: Element): Element | null => {
+    try {
+        const frameEl = element.ownerDocument?.defaultView?.frameElement;
+        return frameEl && frameEl.nodeType === 1 ? (frameEl as Element) : null;
+    } catch {
+        return null;
+    }
+};
+
 /**
- * Returns `true` when an element belongs to UDA's own UI, is explicitly
- * excluded from playback, or resides inside an `[inert]` subtree (including
- * across open Shadow DOM boundaries and cross-realm iframes).
+ * Returns `true` when an element (or any ancestor across Shadow DOM and
+ * same-origin iframe boundaries) belongs to an excluded subtree:
+ * `#udan-react-root`, `.uda_exclude`, or `[inert]`.
+ *
+ * Unlike `isExcludedPlaybackElement`, this does NOT treat `[udaIgnoreClick]`
+ * as subtree-inherited so interactive descendants inside containers like
+ * `#content` or `.tabs` remain traversable.
  */
-export const isExcludedPlaybackElement = (
+export const isExcludedSubtreeElement = (
     element: Element | null | undefined,
 ): boolean => {
     if (!element) {
         return true;
     }
 
+    const visited = new Set<Element>();
     let current: Element | null = element;
-    while (current) {
-        if (isSelfExcluded(current)) {
+    while (current && !visited.has(current)) {
+        visited.add(current);
+        if (isSubtreeBoundaryExcluded(current)) {
             return true;
         }
         if (current.parentElement) {
@@ -61,10 +75,33 @@ export const isExcludedPlaybackElement = (
             typeof current.getRootNode === 'function'
                 ? current.getRootNode()
                 : null;
-        current = getShadowHost(root);
+        const shadowHost = getShadowHost(root);
+        if (shadowHost) {
+            current = shadowHost;
+            continue;
+        }
+        current = getHostFrameElement(current);
     }
 
     return false;
+};
+
+/**
+ * Returns `true` when an element belongs to UDA's own UI, is inside an
+ * excluded subtree (`.uda_exclude`, `[inert]`, `#udan-react-root` across
+ * Shadow DOM and same-origin iframes), or itself carries an active
+ * `[udaIgnoreClick]` attribute (self-only, matching `recordUserClick`).
+ */
+export const isExcludedPlaybackElement = (
+    element: Element | null | undefined,
+): boolean => {
+    if (!element) {
+        return true;
+    }
+    if (hasActiveUdaIgnoreClick(element)) {
+        return true;
+    }
+    return isExcludedSubtreeElement(element);
 };
 
 const readComputedStyle = (element: Element): CSSStyleDeclaration | null => {
@@ -166,10 +203,10 @@ export const isRendered = (element: Element | null | undefined): boolean => {
 };
 
 /**
- * Excludes UDA UI / `[inert]` elements unconditionally, then prefers rendered
- * candidates over hidden duplicates. Falls back to the non-excluded hidden list
- * only when zero candidates are rendered (preserving custom hidden checkboxes,
- * radios, and file inputs).
+ * Excludes UDA UI / `[inert]` / self-`[udaIgnoreClick]` elements unconditionally,
+ * then prefers rendered candidates over hidden duplicates. Falls back to the
+ * non-excluded hidden list only when zero candidates are rendered (preserving
+ * custom hidden checkboxes, radios, and file inputs).
  */
 export const preferRenderedCandidates = <T extends Element>(
     candidates: T[],

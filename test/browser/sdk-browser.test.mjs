@@ -2440,4 +2440,535 @@ test('Real-browser SDK integration suite (Playwright Chromium)', async (t) => {
             }
         },
     );
+
+    await t.test(
+        '26. Symmetric Shadow DOM recording (addBodyEvents) and playback (matchNode) skips #udan-react-root',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    // Ensure #udan-react-root exists with an open shadow root holding a duplicate button
+                    let udaHost = document.getElementById('udan-react-root');
+                    let createdUdaHost = false;
+                    if (!udaHost) {
+                        udaHost = document.createElement('div');
+                        udaHost.id = 'udan-react-root';
+                        document.body.appendChild(udaHost);
+                        createdUdaHost = true;
+                    }
+                    const udaShadow =
+                        udaHost.shadowRoot ??
+                        udaHost.attachShadow({ mode: 'open' });
+                    const udaShadowBtn = document.createElement('button');
+                    udaShadowBtn.type = 'button';
+                    udaShadowBtn.className = 'shadow-pay-btn';
+                    udaShadowBtn.textContent = 'Pay Shadow';
+                    udaShadow.appendChild(udaShadowBtn);
+
+                    // App open Shadow DOM component nested 14 light-DOM levels deep inside a [udaIgnoreClick="true"] container
+                    const contentWrapper = document.createElement('div');
+                    contentWrapper.id = 'content';
+                    contentWrapper.setAttribute('udaIgnoreClick', 'true');
+                    let deepest = contentWrapper;
+                    for (let i = 0; i < 14; i++) {
+                        const div = document.createElement('div');
+                        deepest.appendChild(div);
+                        deepest = div;
+                    }
+                    const appHost = document.createElement('div');
+                    appHost.id = 'app-shadow-host';
+                    deepest.appendChild(appHost);
+                    document.body.prepend(contentWrapper);
+                    const appShadow = appHost.attachShadow({ mode: 'open' });
+                    const shadowBtn = document.createElement('button');
+                    shadowBtn.type = 'button';
+                    shadowBtn.className = 'shadow-pay-btn';
+                    shadowBtn.textContent = 'Pay Shadow';
+                    appShadow.appendChild(shadowBtn);
+
+                    // Recording parity: addBodyEvents must attach to deeply nested appShadow button and skip #udan-react-root shadow
+                    await sdk.addBodyEvents();
+                    const appRecordedAttached = Boolean(
+                        shadowBtn.addedClickRecord,
+                    );
+                    const udaRecordedAttached = Boolean(
+                        udaShadowBtn.addedClickRecord,
+                    );
+
+                    const saved = await sdk.saveClickData(
+                        shadowBtn,
+                        'Pay Shadow',
+                        { slowPlaybackTime: '0' },
+                    );
+
+                    appHost.style.marginTop = '80px';
+
+                    const clicked = [];
+                    shadowBtn.addEventListener('click', () =>
+                        clicked.push('app-shadow'),
+                    );
+                    udaShadowBtn.addEventListener('click', () =>
+                        clicked.push('uda-shadow'),
+                    );
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: saved,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    contentWrapper.remove();
+                    udaShadowBtn.remove();
+                    if (createdUdaHost) {
+                        udaHost.remove();
+                    }
+
+                    return {
+                        appRecordedAttached,
+                        udaRecordedAttached,
+                        matched,
+                        clicked,
+                    };
+                });
+
+                assert.equal(outcome.appRecordedAttached, true);
+                assert.equal(outcome.udaRecordedAttached, false);
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['app-shadow']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '27. Symmetric same-origin iframe recording (addBodyEvents) and playback (matchNode)',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    // Nest same-origin iframe >12 light-DOM levels deep alongside an excluded .uda_exclude iframe
+                    const deepWrap = document.createElement('div');
+                    let host = deepWrap;
+                    for (let i = 0; i < 13; i++) {
+                        const d = document.createElement('div');
+                        host.appendChild(d);
+                        host = d;
+                    }
+                    const iframe = document.createElement('iframe');
+                    iframe.style.width = '500px';
+                    iframe.style.height = '240px';
+                    host.appendChild(iframe);
+
+                    const excludedWrap = document.createElement('div');
+                    excludedWrap.className = 'uda_exclude';
+                    const excludedIframe = document.createElement('iframe');
+                    excludedWrap.appendChild(excludedIframe);
+
+                    document.body.prepend(excludedWrap, deepWrap);
+
+                    const excludedDoc = excludedIframe.contentDocument;
+                    excludedDoc.open();
+                    excludedDoc.write(`<!doctype html><html><body>
+                        <button type="button" class="frame-btn">Approve Frame</button>
+                    </body></html>`);
+                    excludedDoc.close();
+                    const excludedApproveBtn =
+                        excludedDoc.querySelector('button');
+
+                    const iframeDoc = iframe.contentDocument;
+                    iframeDoc.open();
+                    iframeDoc.write(`<!doctype html><html><body>
+                        <div>
+                            <button type="button" class="frame-btn">Cancel Frame</button>
+                            <button type="button" class="frame-btn">Approve Frame</button>
+                        </div>
+                    </body></html>`);
+                    iframeDoc.close();
+
+                    const buttons = Array.from(
+                        iframeDoc.querySelectorAll('button'),
+                    );
+                    const cancelBtn = buttons[0];
+                    const approveBtn = buttons[1];
+
+                    await sdk.addBodyEvents();
+                    const iframeAttached = Boolean(approveBtn.addedClickRecord);
+                    const excludedIframeAttached = Boolean(
+                        excludedApproveBtn.addedClickRecord,
+                    );
+
+                    const saved = await sdk.saveClickData(
+                        approveBtn,
+                        'Approve Frame',
+                        { slowPlaybackTime: '0' },
+                    );
+                    // Iframe elements omit cross-document clickedpath so playback genuinely runs through searchNodes
+                    const savedClickedPath = saved.clickedpath;
+
+                    // Shift layout inside the iframe
+                    const banner = iframeDoc.createElement('div');
+                    banner.style.height = '60px';
+                    iframeDoc.body.prepend(banner);
+
+                    const clicked = [];
+                    excludedApproveBtn.addEventListener('click', () =>
+                        clicked.push('excluded-frame'),
+                    );
+                    cancelBtn.addEventListener('click', () =>
+                        clicked.push('cancel-frame'),
+                    );
+                    approveBtn.addEventListener('click', () =>
+                        clicked.push('approve-frame'),
+                    );
+
+                    const matched = await sdk.matchNode({
+                        index: 0,
+                        node: saved,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    deepWrap.remove();
+                    excludedWrap.remove();
+
+                    return {
+                        iframeAttached,
+                        excludedIframeAttached,
+                        savedClickedPath,
+                        matched,
+                        clicked,
+                    };
+                });
+
+                assert.equal(outcome.iframeAttached, true);
+                assert.equal(outcome.excludedIframeAttached, false);
+                assert.equal(outcome.savedClickedPath, '');
+                assert.equal(outcome.matched, true);
+                assert.deepEqual(outcome.clicked, ['approve-frame']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '28. Resolution, DPR, zoom, and squeeze matrix across fixed-width, centered, and fluid layouts',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture, {
+                    viewport: { width: 1920, height: 1080 },
+                    deviceScaleFactor: 2,
+                });
+
+            try {
+                const recorded = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const mountLayout = (id, styleCss) => {
+                        const wrap = document.createElement('div');
+                        wrap.id = id;
+                        wrap.setAttribute('style', styleCss);
+                        for (let i = 1; i <= 12; i++) {
+                            const cell = document.createElement('div');
+                            cell.setAttribute('data-item-id', `${id}-col-${i}`);
+                            const label = document.createElement('span');
+                            label.textContent = `Col ${i}`;
+                            const btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = `${id}-btn`;
+                            btn.textContent = 'Go';
+                            btn.dataset.col = String(i);
+                            cell.append(label, btn);
+                            wrap.appendChild(cell);
+                        }
+                        document.body.prepend(wrap);
+                        return wrap;
+                    };
+
+                    const fixedWrap = mountLayout(
+                        'matrix-fixed',
+                        'display:grid;grid-template-columns:repeat(12,120px);gap:4px;width:1488px;',
+                    );
+                    const centeredWrap = mountLayout(
+                        'matrix-centered',
+                        'display:grid;grid-template-columns:repeat(12,80px);gap:4px;width:1004px;margin:16px auto;',
+                    );
+                    const fluidWrap = mountLayout(
+                        'matrix-fluid',
+                        'display:grid;grid-template-columns:repeat(12,1fr);gap:4px;width:100%;',
+                    );
+
+                    const fixedCol8 = fixedWrap.querySelector('[data-col="8"]');
+                    const centeredCol8 =
+                        centeredWrap.querySelector('[data-col="8"]');
+                    const fluidCol8 = fluidWrap.querySelector('[data-col="8"]');
+
+                    const stripCssPath = (step) => {
+                        const obj = JSON.parse(step.objectdata);
+                        if (obj.locator) {
+                            delete obj.locator.cssPath;
+                        }
+                        return {
+                            ...step,
+                            clickedpath: '',
+                            objectdata: JSON.stringify(obj),
+                        };
+                    };
+
+                    const toLegacy = (step) => {
+                        const obj = JSON.parse(step.objectdata);
+                        delete obj.locator;
+                        return {
+                            ...step,
+                            clickedpath: '',
+                            objectdata: JSON.stringify(obj),
+                        };
+                    };
+
+                    // Strip cssPath on v2 steps so playback goes through Tier 2-4 (searchNodes + narrowCandidates/rowTextHash)
+                    const fixedV2 = stripCssPath(
+                        await sdk.saveClickData(fixedCol8, 'Go', {
+                            slowPlaybackTime: '0',
+                        }),
+                    );
+                    const centeredV2 = stripCssPath(
+                        await sdk.saveClickData(centeredCol8, 'Go', {
+                            slowPlaybackTime: '0',
+                        }),
+                    );
+
+                    // Record fluid col 8 squeezed to 77% width, then replay at full width & resized viewport
+                    document.body.style.maxWidth = '77%';
+                    const fluidSqueezedRaw = await sdk.saveClickData(
+                        fluidCol8,
+                        'Go',
+                        { slowPlaybackTime: '0' },
+                    );
+                    document.body.style.maxWidth = '';
+
+                    return {
+                        dpr: window.devicePixelRatio,
+                        fixedV2,
+                        centeredV2,
+                        fluidSqueezedV2: stripCssPath(fluidSqueezedRaw),
+                        fixedLegacy: toLegacy(fixedV2),
+                        centeredLegacy: toLegacy(centeredV2),
+                        fluidSqueezedLegacy: toLegacy(fluidSqueezedRaw),
+                    };
+                });
+
+                // Shrink viewport to 1280x720 at DPR=2 and apply CSS zoom 1.25
+                await page.setViewportSize({ width: 1280, height: 720 });
+                const outcome = await page.evaluate(async (rec) => {
+                    const sdk = window.__sdk;
+                    document.documentElement.style.zoom = '1.25';
+
+                    const clicked = [];
+                    for (const btn of document.querySelectorAll(
+                        '#matrix-fixed button, #matrix-centered button, #matrix-fluid button',
+                    )) {
+                        btn.addEventListener('click', () =>
+                            clicked.push(`${btn.className}:${btn.dataset.col}`),
+                        );
+                    }
+
+                    // v2 recordings resolve exact col 8 across DPR=2, resize, zoom, and 77% squeeze -> full width
+                    const fixedV2Matched = await sdk.matchNode({
+                        index: 0,
+                        node: rec.fixedV2,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    const centeredV2Matched = await sdk.matchNode({
+                        index: 0,
+                        node: rec.centeredV2,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    const fluidSqueezedV2Matched = await sdk.matchNode({
+                        index: 0,
+                        node: rec.fluidSqueezedV2,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+                    const afterV2 = [...clicked];
+                    clicked.length = 0;
+
+                    // Legacy recordings without locator stop safely under Option A across all 3 layout models
+                    const fixedLegacyMatched = await sdk.matchNode({
+                        index: 0,
+                        node: rec.fixedLegacy,
+                    });
+                    const centeredLegacyMatched = await sdk.matchNode({
+                        index: 0,
+                        node: rec.centeredLegacy,
+                    });
+                    const fluidSqueezedLegacyMatched = await sdk.matchNode({
+                        index: 0,
+                        node: rec.fluidSqueezedLegacy,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    document.documentElement.style.zoom = '';
+                    sdk.removeToolTip();
+                    document.getElementById('matrix-fixed')?.remove();
+                    document.getElementById('matrix-centered')?.remove();
+                    document.getElementById('matrix-fluid')?.remove();
+
+                    return {
+                        fixedV2Matched,
+                        centeredV2Matched,
+                        fluidSqueezedV2Matched,
+                        afterV2,
+                        fixedLegacyMatched,
+                        centeredLegacyMatched,
+                        fluidSqueezedLegacyMatched,
+                        afterLegacy: [...clicked],
+                    };
+                }, recorded);
+
+                assert.equal(recorded.dpr, 2);
+                assert.equal(outcome.fixedV2Matched, true);
+                assert.equal(outcome.centeredV2Matched, true);
+                assert.equal(outcome.fluidSqueezedV2Matched, true);
+                assert.deepEqual(outcome.afterV2, [
+                    'matrix-fixed-btn:8',
+                    'matrix-centered-btn:8',
+                    'matrix-fluid-btn:8',
+                ]);
+                assert.equal(outcome.fixedLegacyMatched, false);
+                assert.equal(outcome.centeredLegacyMatched, false);
+                assert.equal(outcome.fluidSqueezedLegacyMatched, false);
+                assert.deepEqual(outcome.afterLegacy, []);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
+
+    await t.test(
+        '29. Legacy DB fixtures (missing nodeInfo/nodePosition.x) and Angular _ngcontent-* elements replay safely',
+        async () => {
+            const { context, page, pageErrors, consoleErrors } =
+                await setupSdkPage(browser, fixture);
+            try {
+                const outcome = await page.evaluate(async () => {
+                    const sdk = window.__sdk;
+                    sdk.AppConfig({ enableSlowReplay: true });
+
+                    const container = document.createElement('div');
+                    container.id = 'legacy-angular-lab';
+
+                    const ngBtn = document.createElement('button');
+                    ngBtn.type = 'button';
+                    ngBtn.setAttribute('_ngcontent-abc-12', '');
+                    ngBtn.className = 'mat-btn ng-star-inserted';
+                    ngBtn.textContent = 'Continue';
+
+                    const ngSibling = document.createElement('button');
+                    ngSibling.type = 'button';
+                    ngSibling.setAttribute('_ngcontent-abc-12', '');
+                    ngSibling.className = 'mat-btn ng-star-inserted';
+                    ngSibling.textContent = 'Back';
+
+                    const dup1 = document.createElement('button');
+                    dup1.type = 'button';
+                    dup1.className = 'legacy-missing-info';
+                    dup1.textContent = 'Apply';
+
+                    const dup2 = document.createElement('button');
+                    dup2.type = 'button';
+                    dup2.className = 'legacy-missing-info';
+                    dup2.textContent = 'Apply';
+
+                    container.append(ngSibling, ngBtn, dup1, dup2);
+                    document.body.prepend(container);
+
+                    const savedNgRaw = await sdk.saveClickData(
+                        ngBtn,
+                        'Continue',
+                        { slowPlaybackTime: '0' },
+                    );
+                    // Strip locator/clickedpath so playback genuinely exercises searchNodes -> compareNodes
+                    // across Angular _ngcontent-* rebuild changes rather than Tier 1 cssPath shortcut.
+                    const ngPayload = JSON.parse(savedNgRaw.objectdata);
+                    delete ngPayload.locator;
+                    const savedNg = {
+                        ...savedNgRaw,
+                        clickedpath: '',
+                        objectdata: JSON.stringify(ngPayload),
+                    };
+
+                    // Simulate Angular rebuild changing _ngcontent-* attribute name and dropping ng-star-inserted
+                    ngBtn.removeAttribute('_ngcontent-abc-12');
+                    ngBtn.setAttribute('_ngcontent-xyz-99', '');
+                    ngBtn.className = 'mat-btn';
+                    container.style.marginTop = '40px';
+
+                    const clicked = [];
+                    ngBtn.addEventListener('click', () => clicked.push('ng'));
+                    ngSibling.addEventListener('click', () =>
+                        clicked.push('ng-sibling'),
+                    );
+                    dup1.addEventListener('click', () => clicked.push('dup1'));
+                    dup2.addEventListener('click', () => clicked.push('dup2'));
+
+                    const ngMatched = await sdk.matchNode({
+                        index: 0,
+                        node: savedNg,
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    // Legacy DB row with missing nodeInfo / NaN nodePosition -> stops cleanly without throwing or picking index 0
+                    const legacyMissingInfo = await sdk.matchNode({
+                        index: 0,
+                        node: {
+                            clickednodename: 'Apply',
+                            clickedpath: '',
+                            objectdata: JSON.stringify({
+                                offset: { x: 10, y: 10 },
+                                meta: {},
+                                node: {
+                                    nodeName: 'BUTTON',
+                                    className: 'legacy-missing-info',
+                                    innerText: 'Apply',
+                                    nodeInfo: {
+                                        nodePosition: {},
+                                    },
+                                },
+                            }),
+                        },
+                    });
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    sdk.removeToolTip();
+                    container.remove();
+
+                    return { ngMatched, legacyMissingInfo, clicked };
+                });
+
+                assert.equal(outcome.ngMatched, true);
+                assert.equal(outcome.legacyMissingInfo, false);
+                assert.deepEqual(outcome.clicked, ['ng']);
+                assert.deepEqual(pageErrors, []);
+                assert.deepEqual(consoleErrors, []);
+            } finally {
+                await context.close();
+            }
+        },
+    );
 });
