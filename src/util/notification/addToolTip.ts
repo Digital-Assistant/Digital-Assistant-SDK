@@ -8,6 +8,7 @@ import { trigger, on } from '../node/events';
 import { CONFIG } from '../../config';
 import { getToolTipElement } from '../node/getToolTipElement';
 import { getTooltipPositionClass } from '../node/getTooltipPositionClass';
+import { getTopLevelViewportRect } from '../node/traverseRoots';
 import { StorageUtil } from '../storage';
 import type { RecordedObjectData } from '../../models/RecordedObjectData';
 import type { UserClickNode } from '../../models/RecordingModels';
@@ -106,9 +107,21 @@ export const addToolTip = (
     currentAvailablePositions = initialAvailablePositions;
 
     // Create a Popper.js instance to manage the tooltip's position.
+    // For elements inside a same-origin iframe, wrap in a virtual reference whose
+    // bounding rect is translated into top-level viewport coordinates.
+    const isInNestedFrame =
+        Boolean(targetNode?.ownerDocument) &&
+        targetNode.ownerDocument !== document;
+    const popperReference: Parameters<typeof createPopper>[0] = isInNestedFrame
+        ? {
+              getBoundingClientRect: () =>
+                  getTopLevelViewportRect(targetNode) as unknown as DOMRect,
+          }
+        : targetNode;
+
     // `flip` and `preventOverflow` keep the tooltip on screen even if the
     // availability calculation is affected by late layout changes.
-    currentPopperInstance = createPopper(targetNode, tooltipDivElement, {
+    currentPopperInstance = createPopper(popperReference, tooltipDivElement, {
         placement: initialCssClass,
         modifiers: [
             { name: 'offset', options: { offset: [0, 12] } },

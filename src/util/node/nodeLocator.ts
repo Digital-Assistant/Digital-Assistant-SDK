@@ -223,9 +223,19 @@ const getShadowHost = (root: Node | null): Element | null => {
     return host && host.nodeType === 1 ? host : null;
 };
 
+const getHostFrameElement = (element: Element): Element | null => {
+    try {
+        const frameEl = element.ownerDocument?.defaultView?.frameElement;
+        return frameEl && frameEl.nodeType === 1 ? (frameEl as Element) : null;
+    } catch {
+        return null;
+    }
+};
+
 /**
- * Walks `element` and its ancestors (including Shadow DOM hosts) to determine
- * whether the element participates in fixed, sticky, or normal document flow.
+ * Walks `element` and its ancestors (including Shadow DOM hosts and same-origin
+ * iframe hosts) to determine whether the element participates in fixed, sticky,
+ * or normal document flow.
  */
 export const detectPositionMode = (
     element: Element | null | undefined,
@@ -233,26 +243,27 @@ export const detectPositionMode = (
     if (!element) {
         return 'static';
     }
-    const view =
-        element.ownerDocument?.defaultView ??
-        (typeof window !== 'undefined' ? window : null);
-    if (!view || typeof view.getComputedStyle !== 'function') {
-        return 'static';
-    }
 
     let foundSticky = false;
+    const visited = new Set<Element>();
     let current: Element | null = element;
-    while (current) {
-        try {
-            const position = view.getComputedStyle(current).position;
-            if (position === 'fixed') {
-                return 'fixed';
+    while (current && !visited.has(current)) {
+        visited.add(current);
+        const view =
+            current.ownerDocument?.defaultView ??
+            (typeof window !== 'undefined' ? window : null);
+        if (view && typeof view.getComputedStyle === 'function') {
+            try {
+                const position = view.getComputedStyle(current).position;
+                if (position === 'fixed') {
+                    return 'fixed';
+                }
+                if (position === 'sticky') {
+                    foundSticky = true;
+                }
+            } catch {
+                // Ignore unreadable computed style.
             }
-            if (position === 'sticky') {
-                foundSticky = true;
-            }
-        } catch {
-            // Ignore unreadable computed style.
         }
         if (current.parentElement) {
             current = current.parentElement;
@@ -262,7 +273,12 @@ export const detectPositionMode = (
             typeof current.getRootNode === 'function'
                 ? current.getRootNode()
                 : null;
-        current = getShadowHost(root);
+        const shadowHost = getShadowHost(root);
+        if (shadowHost) {
+            current = shadowHost;
+            continue;
+        }
+        current = getHostFrameElement(current);
     }
 
     return foundSticky ? 'sticky' : 'static';
@@ -545,6 +561,13 @@ const isUniqueSelector = (
  */
 export const buildStructuralCssPath = (element: Element): string => {
     if (!element.isConnected) {
+        return '';
+    }
+    if (
+        typeof document !== 'undefined' &&
+        element.ownerDocument &&
+        element.ownerDocument !== document
+    ) {
         return '';
     }
     const rawRoot =

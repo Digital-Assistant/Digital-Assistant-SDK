@@ -123,4 +123,37 @@ describe('addBodyEvents', () => {
         expect(isClickableNode).not.toHaveBeenCalled();
         expect(addClickToNode).not.toHaveBeenCalled();
     });
+
+    it('traverses open Shadow DOM and same-origin iframes while skipping #udan-react-root shadow UI', async () => {
+        const udaRoot = document.createElement('div');
+        udaRoot.id = 'udan-react-root';
+        const udaShadow = udaRoot.attachShadow({ mode: 'open' });
+        const udaShadowBtn = document.createElement('button');
+        udaShadowBtn.id = 'uda-shadow-btn';
+        udaShadow.appendChild(udaShadowBtn);
+
+        const appHost = document.createElement('div');
+        const appShadow = appHost.attachShadow({ mode: 'open' });
+        const appShadowBtn = document.createElement('button');
+        appShadowBtn.id = 'app-shadow-btn';
+        appShadow.appendChild(appShadowBtn);
+
+        const iframe = document.createElement('iframe');
+        document.body.append(udaRoot, appHost, iframe);
+
+        const iframeBtn = iframe.contentDocument!.createElement('button');
+        iframeBtn.id = 'iframe-btn';
+        iframe.contentDocument!.body.appendChild(iframeBtn);
+
+        (isClickableNode as jest.Mock).mockImplementation(
+            (node) => node === appShadowBtn || node === iframeBtn,
+        );
+
+        await addBodyEvents();
+
+        expect(addClickToNode).toHaveBeenCalledWith(appShadowBtn);
+        expect(addClickToNode).toHaveBeenCalledWith(iframeBtn);
+        expect(addClickToNode).not.toHaveBeenCalledWith(udaShadowBtn);
+        expect(isClickableNode).not.toHaveBeenCalledWith(udaShadowBtn);
+    });
 });

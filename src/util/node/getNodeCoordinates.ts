@@ -1,9 +1,12 @@
+import { getTopLevelViewportRect } from './traverseRoots';
+
 /**
  * Calculates the page-relative coordinates for a DOM element.
  *
- * This function converts viewport-relative coordinates (from `getBoundingClientRect`)
- * to page-relative coordinates by adding the current scroll offsets. This is essential
- * for accurate positioning when the page is scrolled.
+ * This function converts viewport-relative coordinates (from `getBoundingClientRect`,
+ * including ancestor same-origin iframe offsets) to top-level page-relative coordinates
+ * by adding the current scroll offsets. This is essential for accurate positioning when
+ * the page or an iframe is scrolled.
  *
  * @param {HTMLElement} element - The DOM element for which to calculate coordinates.
  * @param {Object} windowSize - A screen size object containing scroll information.
@@ -15,22 +18,21 @@
  *   - width: The width of the element (unchanged from the viewport measurement).
  *   - height: The height of the element (unchanged from the viewport measurement).
  *   - actualPos: The original `DOMRect` for reference.
- *
- * @example
- * const element = document.querySelector('.my-element');
- * const screenSize = getScreenSize();
- * const coords = getNodeCoordinates(element, screenSize);
- * console.log(coords.top); // Absolute position from the top of the page.
  */
 export const getNodeCoordinates = (element: any, windowSize: any): any => {
     const emptyRect = { top: 0, left: 0, width: 0, height: 0 };
     try {
-        // Get viewport-relative positioning using the browser API.
-        // This provides the foundation for page-relative calculations.
-        const rect =
+        const rawRect =
             typeof element?.getBoundingClientRect === 'function'
                 ? element.getBoundingClientRect()
                 : emptyRect;
+        const isInNestedFrame =
+            typeof document !== 'undefined' &&
+            Boolean(element?.ownerDocument) &&
+            element.ownerDocument !== document;
+        const rect = isInNestedFrame
+            ? getTopLevelViewportRect(element as Element)
+            : rawRect;
 
         // Determine scroll offsets defensively to support different data shapes, especially in tests.
         const scrollTop =

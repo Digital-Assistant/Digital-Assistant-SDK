@@ -1,9 +1,11 @@
+import { escapeCssAttrValue } from './escapeCssIdentifier';
 import { getDirectInnerText } from './getDirectInnerText';
 
 /**
  * Finds the descriptive labels associated with an input element.
  * This function uses two main strategies to find labels:
- * 1. It looks for `<label>` elements that have a `for` attribute matching the `id` or `name` of the input element.
+ * 1. It looks for `<label>` elements that have a `for` attribute matching the `id` or `name` of the input element
+ *    within the element's root (supporting Shadow DOM and same-origin iframes).
  * 2. It traverses up the DOM tree from the input element to find a parent `<label>` element.
  *
  * @param element The input element for which to find labels.
@@ -17,13 +19,34 @@ export const getLabelsForInputElement = (
     const name = (element as HTMLInputElement).name;
     let elements: Element | null = null;
 
+    const rawRoot =
+        typeof (element as Element).getRootNode === 'function'
+            ? (element as Element).getRootNode()
+            : element.ownerDocument;
+    const queryRoot: ParentNode =
+        rawRoot && typeof (rawRoot as ParentNode).querySelector === 'function'
+            ? (rawRoot as ParentNode)
+            : document;
+
     // Strategy 1: Find associated <label> elements using the 'for' attribute.
     if (id) {
-        elements = document.querySelector("label[for='" + id + "']");
+        try {
+            elements = queryRoot.querySelector(
+                `label[for="${escapeCssAttrValue(id)}"]`,
+            );
+        } catch {
+            elements = null;
+        }
     }
     if (name && !elements) {
         // Only search by name if no element was found by ID.
-        elements = document.querySelector("label[for='" + name + "']");
+        try {
+            elements = queryRoot.querySelector(
+                `label[for="${escapeCssAttrValue(name)}"]`,
+            );
+        } catch {
+            elements = null;
+        }
     }
 
     if (elements) {

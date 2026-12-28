@@ -6,6 +6,7 @@ import { UDAConsoleLogger } from '../error/error-log';
 import { getScreenSize } from '../screen/getScreenSize';
 import { getNodeCoordinates } from './getNodeCoordinates';
 import { detectPositionMode } from './nodeLocator';
+import { getTopLevelViewportRect } from './traverseRoots';
 
 /**
  * Option A ambiguity margin: the closest candidate must be at most half the
@@ -98,10 +99,15 @@ const extractCandidateGeometry = (
     element: HTMLElement,
     screenSize: ScreenSizeSnapshot,
 ): CandidateGeometry | null => {
-    const rawRect =
-        typeof element.getBoundingClientRect === 'function'
-            ? element.getBoundingClientRect()
-            : null;
+    const isInNestedFrame =
+        typeof document !== 'undefined' &&
+        Boolean(element.ownerDocument) &&
+        element.ownerDocument !== document;
+    const rawRect = isInNestedFrame
+        ? getTopLevelViewportRect(element)
+        : typeof element.getBoundingClientRect === 'function'
+          ? element.getBoundingClientRect()
+          : null;
     const vpX = finiteNumber(rawRect?.left) ?? finiteNumber(rawRect?.x);
     const vpY = finiteNumber(rawRect?.top) ?? finiteNumber(rawRect?.y);
     const pagePos = getNodeCoordinates(element, screenSize);

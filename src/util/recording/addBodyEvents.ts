@@ -1,23 +1,19 @@
 import { addClickToNode } from './addClickToNode';
 import { isClickableNode } from '../node/isClickableNode';
+import { collectElementsForRecording } from '../node/traverseRoots';
 
 /**
- * Attaches click events to relevant elements within the document body.
- * This function iterates through all descendant elements of the `document.body`
- * and, for each element determined to be clickable, attaches a click event listener.
+ * Attaches click events to relevant elements within the document body,
+ * traversing open Shadow DOM roots and same-origin iframes while skipping
+ * `#udan-react-root` and excluded subtrees.
  */
 export const addBodyEvents = async () => {
-    // Select all descendant elements of the document body.
-    const els = document.body.querySelectorAll('*');
-    const len = els?.length;
-    let i = 0;
+    const els = collectElementsForRecording(document.body);
+    const len = els.length;
 
-    // Iterate through each selected element.
-    for (; i < len; i++) {
+    for (let i = 0; i < len; i++) {
         try {
-            // Check if the current element is considered clickable based on predefined criteria.
             if (els[i] && isClickableNode(els[i] as HTMLElement)) {
-                // If clickable, attach a click event listener to it.
                 addClickToNode(els[i] as HTMLElement);
             }
         } catch (e) {
